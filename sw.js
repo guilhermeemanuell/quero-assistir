@@ -1,4 +1,4 @@
-const CACHE = "quero-assistir-v38";
+const CACHE = "quero-assistir-v39";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,7 +8,8 @@ const ASSETS = [
   "./favicon.ico",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
-  "./icons/favicon-32.png"
+  "./icons/favicon-32.png",
+  "./icons/apple-touch-icon.png"
 ];
 
 self.addEventListener("install", event => {

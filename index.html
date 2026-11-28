@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101116">
   <meta name="description" content="Sua lista pessoal de filmes, séries e livros para acompanhar.">
-  <meta name="application-name" content="Quero assistir">
-  <meta name="apple-mobile-web-app-title" content="Quero assistir">
+  <meta name="application-name" content="Minhas listas">
+  <meta name="apple-mobile-web-app-title" content="Minhas listas">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>Quero assistir</title>
+  <title>Minhas listas</title>
   <link rel="manifest" href="./manifest.webmanifest?v=25">
-  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png?v=25">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=25">
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-192.png?v=25">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png?v=26">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=26">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=26">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'">
@@ -22,9 +22,9 @@
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="Quero assistir - início">
+      <a class="brand" href="#" aria-label="Minhas listas - início">
         <span class="brand-mark">✦</span>
-        <span>quero<span class="brand-accent"> assistir</span></span>
+        <span>minhas<span class="brand-accent"> listas</span></span>
       </a>
       <div class="top-actions">
         <span id="sync-indicator" class="sync-indicator" title="Estado da sincronização"><i></i><span>Somente neste dispositivo</span></span>
@@ -47,6 +47,7 @@
         <button type="button" class="stat-card stat-action" data-stat-filter="tv" aria-label="Mostrar séries cadastradas"><span class="stat-icon pink">▤</span><span class="stat-copy"><strong id="series-count">0</strong><small>Séries</small></span></button>
         <button type="button" class="stat-card stat-action" data-stat-filter="watched" aria-label="Mostrar títulos concluídos"><span class="stat-icon gold">★</span><span class="stat-copy"><strong id="watched-count">0</strong><small>Assistidos</small></span></button>
         <button type="button" class="stat-card stat-action" data-stat-filter="book" aria-label="Mostrar livros cadastrados"><span class="stat-icon green">◫</span><span class="stat-copy"><strong id="book-count">0</strong><small>Livros</small></span></button>
+        <button type="button" class="stat-card stat-action" data-stat-filter="game" aria-label="Mostrar jogos que quero jogar"><span class="stat-icon blue">🎮</span><span class="stat-copy"><strong id="game-count">0</strong><small>Quero jogar</small></span></button>
       </section>
 
       <section class="library-section" id="library-section">
@@ -62,6 +63,7 @@
           <button class="tab active" data-kind="movie" role="tab" aria-selected="true">▣ Filmes <span id="tab-movie-count">0</span></button>
           <button class="tab" data-kind="tv" role="tab" aria-selected="false">▤ Séries <span id="tab-tv-count">0</span></button>
           <button class="tab" data-kind="book" role="tab" aria-selected="false">◫ Livros <span id="tab-book-count">0</span></button>
+          <button class="tab" data-kind="game" role="tab" aria-selected="false">🎮 Jogos <span id="tab-game-count">0</span></button>
         </div>
 
         <div class="toolbar toolbar-two">
@@ -105,8 +107,9 @@
         <div id="selection-bar" class="selection-bar" hidden><span id="selected-count">0 selecionado(s)</span><button type="button" class="primary-button" id="add-selected" disabled>Adicionar selecionados</button></div>
         <details class="manual-section" id="manual-section"><summary><span class="manual-chevron" aria-hidden="true">⌄</span><span>Cadastre manualmente</span><small>Preencher os dados do título</small></summary>
           <form id="manual-form" class="manual-content"><div class="form-grid">
-            <label class="field-label full">Tipo de título<select id="manual-kind"><option value="movie">Filme</option><option value="tv">Série</option><option value="book">Livro</option></select></label>
-            <label class="field-label full">Título<input id="manual-title" required maxlength="140" placeholder="Nome do filme, série ou livro"></label>
+            <label class="field-label full">Tipo de título<select id="manual-kind"><option value="movie">Filme</option><option value="tv">Série</option><option value="book">Livro</option><option value="game">Jogo</option></select></label>
+            <label class="field-label full" id="manual-platform-wrap" hidden>Plataforma<select id="manual-platform"><option value="">Não definida</option><option value="nintendo">Nintendo</option><option value="playstation">PlayStation</option><option value="xbox">Xbox</option><option value="pc">PC</option><option value="mesa">Mesa (tabuleiro)</option></select></label>
+            <label class="field-label full">Título<input id="manual-title" required maxlength="140" placeholder="Nome do filme, série, livro ou jogo"></label>
             <label class="field-label">Ano<input id="manual-year" type="number" min="1000" max="2100" placeholder="2026"></label>
             <label class="field-label">Nota (0 a 10)<input id="manual-imdb" type="number" min="0" max="10" step="0.1" placeholder="Ex.: 8.7"></label>
             <label class="field-label full">URL da capa (opcional)<input id="manual-poster" type="url" placeholder="https://..."></label>
@@ -116,7 +119,7 @@
       </section>
     </main>
 
-    <footer><span>QUERO ASSISTIR</span><span>Feito para organizar suas próximas histórias.</span></footer>
+    <footer><span>MINHAS LISTAS</span><span>Feito para organizar suas próximas histórias.</span></footer>
   </div>
 
   <dialog id="settings-dialog" class="dialog">
@@ -140,6 +143,7 @@
         <label class="field-label">Chave API do TMDB<input id="tmdb-key" type="password" autocomplete="off" placeholder="Chave de API do TMDB"></label>
         <label class="field-label">Chave API do OMDb (opcional)<input id="omdb-key" type="password" autocomplete="off" placeholder="Chave de API do OMDb"></label>
         <label class="field-label">Chave API do Google Books (opcional)<input id="gbooks-key" type="password" autocomplete="off" placeholder="Chave opcional do Google Cloud Books API"></label>
+        <label class="field-label">Chave API do RAWG (jogos)<input id="rawg-key" type="password" autocomplete="off" placeholder="Chave gratuita em rawg.io/apidocs"></label>
         <p class="field-hint">As chaves ficam salvas neste dispositivo e são copiadas para o repositório privado quando você sincroniza. O token do GitHub continua exclusivo de cada dispositivo.</p>
         <button type="button" class="primary-button" id="save-api-keys">Salvar chaves</button>
       </div>

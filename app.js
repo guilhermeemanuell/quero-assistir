@@ -6,7 +6,7 @@
   const CONFIG = "minhaColecao.config.v1";
   const SORT_KEY = "minhaColecao.sort.v1";
   const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
-  const emptyData = () => ({version:1,items:[],deleted:[],settings:{apiKeys:{tmdbKey:"",omdbKey:"",gbooksKey:""},updatedAt:null},updatedAt:new Date().toISOString()});
+  const emptyData = () => ({version:1,items:[],deleted:[],settings:{apiKeys:{tmdbKey:"",omdbKey:"",gbooksKey:"",rawgKey:""},updatedAt:null},updatedAt:new Date().toISOString()});
 
   const FALLBACK_LOGOS = {
     "amazon prime video": "https://image.tmdb.org/t/p/w92/pvske1MyAoymrs5bguRfVqYiM9a.jpg",
@@ -26,8 +26,8 @@
   // Se ficar vazio, o app consulta o Google Books diretamente (sujeito a limite de requisições).
   const BOOKS_PROXY = "";
 
-  let activeView = "movie"; // "movie" | "tv" | "watched" | "book"
-  let searchMode = "screen"; // "screen" (filmes/séries) | "book" (somente livros)
+  let activeView = "movie"; // "movie" | "tv" | "watched" | "book" | "game"
+  let searchMode = "screen"; // "screen" (filmes/séries) | "book" (somente livros) | "game" (jogos)
   let activeQuickFilter = null;
   let selectedSearch = new Map();
   let toastTimer;
@@ -127,11 +127,97 @@
   }
 
   function kindLabel(kind){
-    return kind==="book"?"Livro":kind==="tv"?"Série":"Filme";
+    return kind==="game"?"Jogo":kind==="book"?"Livro":kind==="tv"?"Série":"Filme";
   }
 
   function kindEyebrow(kind){
-    return kind==="book"?"LIVRO":kind==="tv"?"SÉRIE":"FILME";
+    return kind==="game"?"JOGO":kind==="book"?"LIVRO":kind==="tv"?"SÉRIE":"FILME";
+  }
+
+  // ===== Jogos: plataformas, ícones e dados =====
+  const PLATFORM_ORDER=["nintendo","playstation","xbox","pc","mesa"];
+  const PLATFORMS={
+    nintendo:{label:"Nintendo",svg:'<rect x="3" y="4" width="7" height="16" rx="3.5" fill="#fff"/><rect x="14" y="4" width="7" height="16" rx="3.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="6.5" cy="9" r="1.4" fill="#e60012"/><circle cx="17.5" cy="15" r="1.4" fill="#fff"/>'},
+    playstation:{label:"PlayStation",svg:'<path d="M12 3.2l2.5 4.1H9.5z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><circle cx="19.6" cy="12" r="2.2" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M9.9 17.4l4.2 4.2M14.1 17.4l-4.2 4.2" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><rect x="2.3" y="9.8" width="4.4" height="4.4" rx=".6" fill="none" stroke="#fff" stroke-width="1.6"/>'},
+    xbox:{label:"Xbox",svg:'<circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" stroke-width="2"/><path d="M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'},
+    pc:{label:"PC",svg:'<rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="#fff" stroke-width="2"/><path d="M8.5 20h7M12 16v4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'},
+    mesa:{label:"Mesa (tabuleiro)",svg:'<rect x="4" y="4" width="16" height="16" rx="3.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="8.6" cy="8.6" r="1.3" fill="#fff"/><circle cx="15.4" cy="8.6" r="1.3" fill="#fff"/><circle cx="12" cy="12" r="1.3" fill="#fff"/><circle cx="8.6" cy="15.4" r="1.3" fill="#fff"/><circle cx="15.4" cy="15.4" r="1.3" fill="#fff"/>'}
+  };
+  const platformKey=v=>PLATFORM_ORDER.includes(v)?v:"";
+  function platformChip(key){
+    const p=PLATFORMS[key];if(!p)return "";
+    return `<span class="plat-chip plat-${key}" title="${p.label}" role="img" aria-label="${p.label}"><svg viewBox="0 0 24 24" aria-hidden="true">${p.svg}</svg></span>`;
+  }
+  // No cartão: mostra a plataforma escolhida; se ainda não escolheu, as disponíveis (até 3)
+  function platformBadges(item){
+    const list=item.platform?[item.platform]:(Array.isArray(item.platformsAvail)?item.platformsAvail.slice(0,3):[]);
+    const html=list.map(platformChip).join("");
+    return html?`<span class="plat-badges">${html}</span>`:"";
+  }
+  const GAME_GENRES_PT={"Action":"Ação","Adventure":"Aventura","RPG":"RPG","Strategy":"Estratégia","Shooter":"Tiro","Puzzle":"Quebra-cabeça","Platformer":"Plataforma","Racing":"Corrida","Sports":"Esportes","Fighting":"Luta","Simulation":"Simulação","Arcade":"Arcade","Casual":"Casual","Indie":"Indie","Family":"Família","Massively Multiplayer":"Multijogador massivo","Board Games":"Jogos de tabuleiro","Card":"Cartas","Educational":"Educativo"};
+  const rawgKeyNow=()=>{const c=getConfig();return c.rawgKey||data.settings?.apiKeys?.rawgKey||""};
+  const RAWG_SLUG={nintendo:"nintendo",playstation:"playstation",xbox:"xbox",pc:"pc"};
+
+  function parseRawgGame(g){
+    const slugs=(g.parent_platforms||[]).map(p=>p.platform?.slug);
+    const avail=PLATFORM_ORDER.filter(k=>RAWG_SLUG[k]&&slugs.includes(RAWG_SLUG[k]));
+    const meta=Number(g.metacritic)||0,rating=Number(g.rating)||0;
+    const score=meta>0?meta/10:(rating>0?rating*2:0);
+    return {
+      kind:"game",title:g.name||"",author:"",year:String(g.released||"").slice(0,4),
+      poster:g.background_image||"",imdb:score>0?score.toFixed(1):"",imdbId:"",
+      imdbCheckedAt:new Date().toISOString(),imdbSource:meta>0?"Metacritic":(rating>0?"RAWG":""),
+      tmdbId:null,bookId:"",openLibKey:"",rawgId:g.id||null,overview:"",overviewLanguage:"",providers:[],
+      genres:(g.genres||[]).map(x=>GAME_GENRES_PT[x.name]||x.name),trailerUrl:"",studio:"",
+      platform:avail.length===1?avail[0]:"",platformsAvail:avail,metaCheckedAt:null
+    };
+  }
+  async function searchGames(query){
+    const key=rawgKeyNow();
+    if(!key)throw new Error("Configure sua chave API do RAWG em Ajustes (gratuita em rawg.io/apidocs) ou use o cadastro manual.");
+    let json;
+    try{
+      json=await fetchJsonTimeout(`https://api.rawg.io/api/games?key=${encodeURIComponent(key)}&search=${encodeURIComponent(query)}&page_size=20`,10000);
+    }catch(e){
+      if(e.status===401||e.status===403)throw new Error("Chave do RAWG inválida. Confira em Ajustes.");
+      if(e.status===429)throw new Error("Limite de consultas do RAWG atingido. Tente novamente mais tarde.");
+      throw new Error("Não foi possível consultar o RAWG agora. Tente novamente ou use o cadastro manual.");
+    }
+    return (json.results||[]).map(parseRawgGame).filter(g=>g.title);
+  }
+  async function fetchRawgDetails(key,rawgId){
+    const d=await fetchJsonTimeout(`https://api.rawg.io/api/games/${rawgId}?key=${encodeURIComponent(key)}`,10000);
+    let text=String(d.description_raw||"").trim();
+    if(text.length>1500)text=text.slice(0,1500).replace(/\s+\S*$/,"")+"…";
+    const devs=(d.developers||[]).map(x=>x.name).slice(0,2).join(", ")||(d.publishers||[]).map(x=>x.name).slice(0,2).join(", ");
+    return {overview:text,studio:devs,genres:(d.genres||[]).map(x=>GAME_GENRES_PT[x.name]||x.name)};
+  }
+  async function loadGameMetadata(item,{force=false}={}){
+    if(!item.rawgId){if(force)toast("Jogo cadastrado manualmente: não há dados para atualizar.");return}
+    const key=rawgKeyNow();
+    if(!key){
+      const note=$("#detail-content .synopsis-muted");
+      if(note)note.textContent="Configure sua chave API do RAWG em Ajustes para carregar a descrição.";
+      if(force)toast("Configure sua chave do RAWG em Ajustes.");
+      return;
+    }
+    if(!force&&item.overviewCheckedAt)return;
+    try{
+      const d=await fetchRawgDetails(key,item.rawgId);
+      const cur=get(item.id);if(!cur)return;
+      const now=new Date().toISOString();
+      cur.overview=d.overview||cur.overview||"";
+      cur.overviewCheckedAt=now;cur.metaCheckedAt=now;
+      cur.studio=d.studio||cur.studio||"";
+      if(d.genres.length)cur.genres=d.genres;
+      cur.updatedAt=now;
+      saveLocal();
+      if(detailShowing(cur.id))renderDetail(cur);
+      if(force)toast("Dados do jogo atualizados.");
+    }catch{
+      if(force)toast("Falha ao atualizar os dados do jogo.");
+      else{const note=$("#detail-content .synopsis-muted");if(note)note.textContent="Não foi possível carregar a descrição agora."}
+    }
   }
 
   function cleanProviderName(rawName=""){
@@ -181,15 +267,16 @@
   }
 
   function hasValidProviderLogos(item){
-    if(item.kind==="book")return true;
+    if(item.kind==="book"||item.kind==="game")return true;
     if(!Array.isArray(item.providers))return false;
     if(item.providers.length===0)return Boolean(item.metaCheckedAt);
     return item.providers.every(p=>typeof p==="object" && p!==null && Boolean(p.logo));
   }
 
   function getBaseViewItems(){
-    if(activeView==="watched")return data.items.filter(x=>x.watched && x.kind!=="book");
+    if(activeView==="watched")return data.items.filter(x=>x.watched && (x.kind==="movie"||x.kind==="tv"));
     if(activeView==="book")return data.items.filter(x=>x.kind==="book");
+    if(activeView==="game")return data.items.filter(x=>x.kind==="game");
     return data.items.filter(x=>!x.watched && x.kind===activeView);
   }
 
@@ -258,14 +345,14 @@
     }
 
     list.sort((a,b)=>{
-      if(activeView==="book" && Boolean(a.watched)!==Boolean(b.watched)){
+      if((activeView==="book"||activeView==="game") && Boolean(a.watched)!==Boolean(b.watched)){
         return Number(Boolean(a.watched)) - Number(Boolean(b.watched));
       }
       return sort==="title"?a.title.localeCompare(b.title,"pt-BR")
         :sort==="imdb"?(Number(b.imdb)||0)-(Number(a.imdb)||0)
         :sort==="myRating"?(b.myRating||0)-(a.myRating||0)
         :sort==="year"?(b.year||0)-(a.year||0)
-        :activeView==="watched"?watchedTime(b)-watchedTime(a)
+        :(activeView==="watched"||(activeView==="game"&&a.watched&&b.watched))?watchedTime(b)-watchedTime(a)
         :new Date(b.createdAt)-new Date(a.createdAt);
     });
     return list;
@@ -281,7 +368,7 @@
   // série concluída sem registro de episódios (antiga) = estimativa (duração × nº de episódios) no ano em que foi marcada.
   function yearContrib(item){
     const out=new Map();
-    if(item.kind==="book")return out;
+    if(item.kind!=="movie"&&item.kind!=="tv")return out;
     const add=(y,m)=>{if(y)out.set(y,(out.get(y)||0)+m)};
     const log=getLog(item);
     if(item.kind==="tv"&&log.length){
@@ -320,11 +407,36 @@
     return `<div class="year-mood">${chips?`<div class="mood-genres">${chips}</div>`:""}${time}${top.length?bar:""}</div>`;
   }
 
+  // Resumo do ano na aba Jogos: gêneros e plataformas mais jogados
+  function gameYearMood(items){
+    const genres=new Map(),plats=new Map();
+    for(const it of items){
+      for(const g of (Array.isArray(it.genres)?it.genres:[])){const n=String(g||"").trim();if(n)genres.set(n,(genres.get(n)||0)+1)}
+      const p=platformKey(it.platform);if(p)plats.set(p,(plats.get(p)||0)+1);
+    }
+    const topG=[...genres.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"pt-BR")).slice(0,3);
+    const topP=[...plats.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3);
+    const chipsG=topG.map(([n,c],i)=>`<span class="mood-chip"><i style="background:${MOOD_COLORS[i]}"></i>${escapeHtml(n)}<b>${c}</b></span>`).join("");
+    const chipsP=topP.map(([k,c])=>`<span class="mood-chip mood-plat">${platformChip(k)}${PLATFORMS[k].label}<b>${c}</b></span>`).join("");
+    if(!chipsG&&!chipsP)return "";
+    return `<div class="year-mood"><div class="mood-genres">${chipsG}${chipsP}</div></div>`;
+  }
+
   function renderGrid(list){
+    if(activeView==="game"){
+      const todo=list.filter(x=>!x.watched),done=list.filter(x=>x.watched);
+      const byYear=new Map();
+      for(const it of done){const y=watchedYear(it);if(!byYear.has(y))byYear.set(y,[]);byYear.get(y).push(it)}
+      const groups=[...byYear.keys()].sort((a,b)=>b-a).map(y=>{
+        const items=byYear.get(y);
+        return `<div class="year-divider"><div class="year-head" role="heading" aria-level="3"><span class="year-label">${y||"Sem data"}</span><span class="year-count">${items.length} ${items.length===1?"jogo jogado":"jogos jogados"}</span></div>${gameYearMood(items)}</div>${items.map(card).join("")}`;
+      }).join("");
+      return todo.map(card).join("")+groups;
+    }
     if(activeView!=="watched")return list.map(card).join("");
     const filtering=Boolean($("#search-input").value.trim()||activeQuickFilter);
     // sem filtros: o tempo do ano inclui também episódios de séries ainda em andamento
-    const candidates=filtering?list:data.items.filter(x=>x.kind!=="book");
+    const candidates=filtering?list:data.items.filter(x=>x.kind==="movie"||x.kind==="tv");
     const cardsByYear=new Map();
     for(const item of list){
       const y=watchedYear(item);
@@ -351,9 +463,9 @@
     const poster=item.poster?`<img class="poster" src="${escapeHtml(item.poster)}" alt="Pôster de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="poster-placeholder">${escapeHtml(item.title.slice(0,1).toUpperCase())}</div>`;
     const kindBadge=activeView==="watched"?` · ${kindLabel(item.kind)}`:"";
     const noteIndicator=item.notes?`<span class="note-dot" title="${escapeHtml(item.notes)}">✎</span>`:"";
-    const scoreLabel=item.kind==="book"?"Aval.":"IMDb";
-    const doneRibbon=item.watched?`<span class="watched-ribbon">${item.kind==="book"?"✓ LIDO":"✓ ASSISTIDO"}</span>`:"";
-    return `<article class="media-card ${item.watched && item.kind==="book"?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${poster}<span class="imdb-badge"><b>${scoreLabel}</b> ${item.imdb?Number(item.imdb).toFixed(1):"—"}</span>${doneRibbon}${epCardBadge(item)}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button></div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${item.year||"Ano não informado"}${kindBadge}${noteIndicator}</div>${stars(item)}</article>`;
+    const scoreLabel=(item.kind==="book"||item.kind==="game")?"Aval.":"IMDb";
+    const doneRibbon=item.watched?`<span class="watched-ribbon">${item.kind==="book"?"✓ LIDO":item.kind==="game"?"✓ JOGADO":"✓ ASSISTIDO"}</span>`:"";
+    return `<article class="media-card ${item.watched && item.kind==="book"?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${poster}<span class="imdb-badge"><b>${scoreLabel}</b> ${item.imdb?Number(item.imdb).toFixed(1):"—"}</span>${doneRibbon}${epCardBadge(item)}${item.kind==="game"?platformBadges(item):""}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button></div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${item.year||"Ano não informado"}${kindBadge}${noteIndicator}</div>${stars(item)}</article>`;
   }
 
   function render(){
@@ -362,7 +474,8 @@
     const pendingMovies=data.items.filter(x=>!x.watched && x.kind==="movie").length;
     const pendingSeries=data.items.filter(x=>!x.watched && x.kind==="tv").length;
     const totalBooks=data.items.filter(x=>x.kind==="book").length;
-    const watchedTotal=data.items.filter(x=>x.watched && x.kind!=="book").length;
+    const pendingGames=data.items.filter(x=>x.kind==="game" && !x.watched).length;
+    const watchedTotal=data.items.filter(x=>x.watched && (x.kind==="movie"||x.kind==="tv")).length;
 
     $("#collection-grid").innerHTML=renderGrid(list);
     if(activeView==="watched")setTimeout(()=>ensureRuntimes(list),0);
@@ -370,18 +483,21 @@
     $("#series-count").textContent=pendingSeries;
     $("#watched-count").textContent=watchedTotal;
     $("#book-count").textContent=totalBooks;
+    $("#game-count").textContent=pendingGames;
+    $("#tab-game-count").textContent=pendingGames;
     $("#tab-movie-count").textContent=pendingMovies;
     $("#tab-tv-count").textContent=pendingSeries;
     $("#tab-book-count").textContent=totalBooks;
 
     const isWatched=activeView==="watched";
     const isBook=activeView==="book";
-    $("#library-eyebrow").textContent=isWatched?"HISTÓRICO":isBook?"SUA ESTANTE":"EXPLORE SUA LISTA";
-    $("#library-title").textContent=isWatched?"Já assisti":isBook?"Meus livros":"Minha biblioteca";
+    const isGame=activeView==="game";
+    $("#library-eyebrow").textContent=isWatched?"HISTÓRICO":isBook?"SUA ESTANTE":isGame?"SUA COLEÇÃO":"EXPLORE SUA LISTA";
+    $("#library-title").textContent=isWatched?"Já assisti":isBook?"Meus livros":isGame?"Meus jogos":"Minha biblioteca";
 
     const addBtn=$("#add-open");
     if(addBtn){
-      addBtn.innerHTML=isBook?'<span>＋</span> Adicionar livro':'<span>＋</span> Adicionar título';
+      addBtn.innerHTML=isBook?'<span>＋</span> Adicionar livro':isGame?'<span>＋</span> Adicionar jogo':'<span>＋</span> Adicionar título';
     }
 
     const randomBtn=$("#random-pick");
@@ -406,6 +522,11 @@
         $("#empty-title").textContent="Nenhum título assistido ainda";
         $("#empty-copy").textContent="Quando você marcar um filme ou série como assistido, ele aparecerá aqui.";
         $("#empty-add").hidden=true;
+      }else if(isGame){
+        $("#empty-title").textContent="Seu próximo jogo começa aqui";
+        $("#empty-copy").textContent="Busque e adicione os jogos que você quer jogar. Os que você já jogou ficam agrupados por ano.";
+        $("#empty-add").textContent="＋ Adicionar primeiro jogo";
+        $("#empty-add").hidden=false;
       }else if(isBook){
         $("#empty-title").textContent="Sua próxima leitura começa aqui";
         $("#empty-copy").textContent="Busque e adicione os livros que você deseja ler nesta seção.";
@@ -429,7 +550,7 @@
   }
 
   function pickRandomTitle(){
-    const pool=activeView==="book"?getItems().filter(x=>!x.watched):getItems();
+    const pool=(activeView==="book"||activeView==="game")?getItems().filter(x=>!x.watched):getItems();
     const list=pool.length?pool:getItems();
     if(!list.length){
       toast("Não há títulos disponíveis nesta visualização para sortear.");
@@ -454,7 +575,7 @@
       overview:item.overview||"",
       overviewLanguage:item.overviewLanguage||"",
       overviewCheckedAt:item.overviewCheckedAt||null,
-      providers:item.kind==="book"?[]:normalizeProviders(item.providers||[]),
+      providers:(item.kind==="book"||item.kind==="game")?[]:normalizeProviders(item.providers||[]),
       genres:Array.isArray(item.genres)?item.genres:[],
       trailerUrl:item.trailerUrl||"",
       runtime:item.runtime||null,
@@ -470,6 +591,9 @@
       tmdbId:item.tmdbId||null,
       bookId:item.bookId||"",
       openLibKey:item.openLibKey||"",
+      rawgId:item.rawgId||null,
+      platform:platformKey(item.platform),
+      platformsAvail:Array.isArray(item.platformsAvail)?item.platformsAvail:[],
       watched:false,
       myRating:0,
       createdAt:now,
@@ -482,6 +606,20 @@
   }
 
   function renderWhereToWatch(item){
+    if(item.kind==="game"){
+      let g="";
+      if(item.studio)g+=`<p class="detail-provider"><strong>Estúdio:</strong> ${escapeHtml(item.studio)}</p>`;
+      if(Array.isArray(item.genres)&&item.genres.length)g+=`<p class="detail-genres">${item.genres.map(x=>`<span>${escapeHtml(x)}</span>`).join(" · ")}</p>`;
+      if(item.id){
+        g+=`<div class="platform-picker"><span class="detail-provider-label">Plataforma:</span><div class="plat-options">${PLATFORM_ORDER.map(k=>{
+          const avail=(item.platformsAvail||[]).includes(k);
+          return `<button type="button" class="plat-opt ${item.platform===k?"active":""} ${avail?"avail":""}" data-set-platform="${k}" data-id="${item.id}" aria-pressed="${item.platform===k}" title="${PLATFORMS[k].label}${avail?" (disponível)":""}">${platformChip(k)}<span>${PLATFORMS[k].label}</span></button>`;
+        }).join("")}</div></div>`;
+      }else if((item.platformsAvail||[]).length){
+        g+=`<div class="platform-picker"><span class="detail-provider-label">Disponível em:</span><div class="plat-options">${item.platformsAvail.map(k=>`<span class="plat-opt avail">${platformChip(k)}<span>${PLATFORMS[k].label}</span></span>`).join("")}</div></div>`;
+      }
+      return g;
+    }
     if(item.kind==="book"){
       let bookHtml="";
       if(item.author){
@@ -516,6 +654,9 @@
   }
 
   function getTrailerLink(item){
+    if(item.kind==="game"){
+      return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${item.title} ${item.year||""} game trailer`.trim())}`;
+    }
     if(item.kind==="book"){
       const q=encodeURIComponent(`${item.title} ${item.author||""} livro resenha`.trim());
       return `https://www.youtube.com/results?search_query=${q}`;
@@ -753,6 +894,7 @@
     const clearBtn=current>0?`<button type="button" class="clear-stars-btn" data-detail-rate="0" data-id="${item.id}" title="Zerar estrelas" aria-label="Zerar estrelas">✕ Zerar</button>`:"";
     const trailerHref=getTrailerLink(item);
     const isBook=item.kind==="book";
+    const isGame=item.kind==="game";
 
     if(editing){
       $("#detail-content").innerHTML=`
@@ -767,6 +909,13 @@
                 <option value="movie" ${item.kind==="movie"?"selected":""}>Filme</option>
                 <option value="tv" ${item.kind==="tv"?"selected":""}>Série</option>
                 <option value="book" ${item.kind==="book"?"selected":""}>Livro</option>
+                <option value="game" ${item.kind==="game"?"selected":""}>Jogo</option>
+              </select>
+            </label>
+            <label class="field-label full">Plataforma (jogos)
+              <select id="edit-platform">
+                <option value="">Não definida</option>
+                ${PLATFORM_ORDER.map(k=>`<option value="${k}" ${item.platform===k?"selected":""}>${PLATFORMS[k].label}</option>`).join("")}
               </select>
             </label>
             <label class="field-label full">Título
@@ -806,15 +955,19 @@
         </div>
       </section>`;
 
-    const statusBadge=isBook
+    const statusBadge=isGame
+      ? (item.watched?"JOGADO":"QUERO JOGAR")
+      : isBook
       ? (item.watched?"LIDO":"QUERO LER")
       : (item.watched?"ASSISTIDO":"QUERO ASSISTIR");
 
-    const toggleLabel=isBook
+    const toggleLabel=isGame
+      ? (item.watched?"↶ Marcar como não jogado":"✓ Marcar como jogado")
+      : isBook
       ? (item.watched?"↶ Marcar como não lido":"✓ Marcar como lido")
       : (item.watched?"↶ Marcar como não assistido":"✓ Marcar como assistido");
 
-    const scorePrefix=isBook?"★ Avaliação":"★ IMDb";
+    const scorePrefix=(isBook||isGame)?"★ Avaliação":"★ IMDb";
     const videoBtnLabel=isBook?"▶ Resenhas":"▶ Trailer";
 
     $("#detail-content").innerHTML=`
@@ -889,7 +1042,7 @@
   async function ensureRuntimes(items){
     const cfg=getConfig(),key=cfg.tmdbKey||data.settings?.apiKeys?.tmdbKey;
     if(!key||runtimeBusy)return;
-    const todo=items.filter(x=>x.kind!=="book"&&x.tmdbId&&!x.runtime&&!x.runtimeCheckedAt);
+    const todo=items.filter(x=>(x.kind==="movie"||x.kind==="tv")&&x.tmdbId&&!x.runtime&&!x.runtimeCheckedAt);
     if(!todo.length)return;
     runtimeBusy=true;
     let changed=false;
@@ -1022,6 +1175,10 @@
   }
 
   async function loadItemMetadata(item, {force=false}={}){
+    if(item.kind==="game"){
+      await loadGameMetadata(item,{force});
+      return;
+    }
     if(item.kind==="book"){
       if(force)await refreshBookMetadata(item);
       return;
@@ -1107,9 +1264,11 @@
     if(!item)return;
     renderDetail(item);
     if(!$("#detail-dialog").open)$("#detail-dialog").showModal();
-    if(item.kind!=="book" && !item.runtime && !item.runtimeCheckedAt)ensureRuntimes([item]);
+    if(item.kind==="movie"||item.kind==="tv"){if(!item.runtime && !item.runtimeCheckedAt)ensureRuntimes([item])}
     if(item.kind==="tv" && item.tmdbId && !seasonList(item).length){ensureTvSeasons(item).then(ok=>{if(ok){saveLocal();rerenderDetailIf(id)}})}
-    if(item.kind!=="book" && ((!item.overview && !item.overviewCheckedAt) || !item.metaCheckedAt || !hasValidProviderLogos(item))){
+    if(item.kind==="game"){
+      if(item.rawgId && !item.overviewCheckedAt)loadGameMetadata(item);
+    }else if(item.kind!=="book" && ((!item.overview && !item.overviewCheckedAt) || !item.metaCheckedAt || !hasValidProviderLogos(item))){
       loadItemMetadata(item);
     }
   }
@@ -1154,7 +1313,7 @@
   async function tmdbExternalId(key,kind,id){try{const r=await fetch(`https://api.themoviedb.org/3/${kind}/${id}/external_ids?api_key=${encodeURIComponent(key)}`);if(!r.ok)return "";const j=await r.json();return j.imdb_id||""}catch{return""}}
 
   async function fetchImdbRatingForItem(item, tmdbKey, omdbKey){
-    if(item.kind==="book" || item.imdbCheckedAt || !tmdbKey || !omdbKey || !item.tmdbId)return false;
+    if(item.kind==="book" || item.kind==="game" || item.imdbCheckedAt || !tmdbKey || !omdbKey || !item.tmdbId)return false;
     try{
       const imdbId=item.imdbId || await tmdbExternalId(tmdbKey,item.kind,item.tmdbId);
       item.imdbId=imdbId||"";
@@ -1422,7 +1581,10 @@
     try{
       let resolved=[];
 
-      if(searchMode==="book"){
+      if(searchMode==="game"){
+        resolved=await searchGames(query);
+        if(currentBatch!==searchBatchId)return;
+      }else if(searchMode==="book"){
         resolved=await searchBooksOnly(query,partial=>{
           // mostra os primeiros resultados assim que chegarem (somente se esta ainda é a busca atual)
           if(currentBatch!==searchBatchId)return;
@@ -1478,7 +1640,7 @@
       if(searchMode!=="book")selectedSearch.clear(); // em livros, preserva seleção feita durante o carregamento parcial
       $("#search-results")._results=resolved;
       renderSearchResults();
-      if(searchMode!=="book"){
+      if(searchMode==="screen"){
         enrichSearchImdbRatings(resolved,currentBatch);
       }
     }catch(e){
@@ -1489,7 +1651,7 @@
   }
 
   function searchKey(item){
-    return item.kind==="book" ? `book:${item.bookId||item.title}` : `${item.kind}:${item.tmdbId}`;
+    return item.kind==="book" ? `book:${item.bookId||item.title}` : item.kind==="game" ? `game:${item.rawgId||item.title}` : `${item.kind}:${item.tmdbId}`;
   }
 
   function renderSearchResults(){
@@ -1498,8 +1660,8 @@
       const key=searchKey(r),chosen=selectedSearch.has(key),exists=isAlreadyAdded(r);
       const poster=r.poster?`<img class="poster" src="${escapeHtml(r.poster)}" alt="Pôster de ${escapeHtml(r.title)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="poster-placeholder">${escapeHtml(r.title.slice(0,1).toUpperCase())}</div>`;
       const ratingText=r.imdb?Number(r.imdb).toFixed(1):"—";
-      const scoreTag=r.kind==="book"?"Aval.":"IMDb";
-      const selectLabel=exists?"✓ Na lista":chosen?"✓ Selecionado":(r.kind==="book"?"＋ Quero ler":"＋ Selecionar");
+      const scoreTag=(r.kind==="book"||r.kind==="game")?"Aval.":"IMDb";
+      const selectLabel=exists?"✓ Na lista":chosen?"✓ Selecionado":(r.kind==="game"?"＋ Quero jogar":r.kind==="book"?"＋ Quero ler":"＋ Selecionar");
       const subMeta=r.kind==="book" && r.author
         ? `${r.year||"Ano n/d"} · ${r.author}`
         : `${r.year||"Ano não informado"} · ${kindLabel(r.kind)}${exists?" · Já na biblioteca":""}`;
@@ -1507,6 +1669,7 @@
         <div class="poster-wrap search-poster-wrap" data-search-open="${i}" role="button" tabindex="0" aria-label="Ver sinopse de ${escapeHtml(r.title)}">
           ${poster}
           <span class="imdb-badge"><b>${kindEyebrow(r.kind)}</b> ${r.year||"—"}</span>
+          ${r.kind==="game"?platformBadges(r):""}
           <span class="search-poster-hint">⌕ Sinopse</span>
           <span class="imdb-badge search-imdb-badge" data-search-imdb="${i}"><b>${scoreTag}</b> ★ ${ratingText}</span>
         </div>
@@ -1537,7 +1700,19 @@
     const cfg=getConfig(),tmdbKey=cfg.tmdbKey||data.settings?.apiKeys?.tmdbKey,omdbKey=cfg.omdbKey||data.settings?.apiKeys?.omdbKey;
     try{
       for(const result of selected){
-        if(result.kind==="book"){
+        if(result.kind==="game"){
+          const rk=rawgKeyNow();
+          if(rk && result.rawgId && !result.metaCheckedAt){
+            try{
+              const d=await fetchRawgDetails(rk,result.rawgId);
+              result.overview=d.overview||result.overview||"";
+              result.overviewCheckedAt=new Date().toISOString();
+              result.studio=d.studio||"";
+              if(d.genres.length)result.genres=d.genres;
+              result.metaCheckedAt=new Date().toISOString();
+            }catch{}
+          }
+        }else if(result.kind==="book"){
           if(!result.overview && result.openLibKey){
             await fetchOpenLibrarySynopsis(result);
           }
@@ -1577,7 +1752,7 @@
   }
 
   function openAdd(){
-    searchMode = activeView==="book" ? "book" : "screen";
+    searchMode = activeView==="book" ? "book" : activeView==="game" ? "game" : "screen";
     selectedSearch.clear();
     $("#add-error").textContent="";
     $("#search-results").innerHTML="";
@@ -1587,7 +1762,15 @@
     $("#add-selected").textContent="Adicionar selecionados";
     $("#manual-section").open=false;
 
-    if(searchMode==="book"){
+    $("#manual-kind").onchange=syncManualPlatform;
+    if(searchMode==="game"){
+      $("#search-page-eyebrow").textContent="ADICIONAR AOS JOGOS";
+      $("#search-page-title").textContent="Buscar jogos";
+      $("#search-input-label").textContent="Nome do jogo";
+      $("#title-search").placeholder="Ex.: Zelda ou Stardew Valley";
+      $("#search-mode-hint").textContent="Busca no RAWG (videogames). Para jogos de mesa, use o cadastro manual abaixo e escolha a plataforma Mesa.";
+      $("#manual-kind").value="game";
+    }else if(searchMode==="book"){
       $("#search-page-eyebrow").textContent="ADICIONAR À ESTANTE";
       $("#search-page-title").textContent="Buscar livros";
       $("#search-input-label").textContent="Nome do livro ou autor";
@@ -1603,11 +1786,17 @@
       $("#manual-kind").value=activeView==="tv"?"tv":"movie";
     }
 
+    syncManualPlatform();
     document.body.classList.add("search-page-active");
     $("#search-page").hidden=false;
     $("#library-section").hidden=true;
     $(".stats").hidden=true;
     $("#title-search").focus();
+  }
+
+  function syncManualPlatform(){
+    const w=$("#manual-platform-wrap");
+    if(w)w.hidden=$("#manual-kind").value!=="game";
   }
 
   function closeSearchPage(){document.body.classList.remove("search-page-active");$("#search-page").hidden=true;$("#library-section").hidden=false;$(".stats").hidden=false;selectedSearch.clear();render()}
@@ -1621,7 +1810,7 @@
         : `<div class="detail-poster poster-placeholder">${escapeHtml(item.title[0]||"?")}</div>`;
       const synopsisText=item.overview||(item.metaCheckedAt?"Sinopse não disponível.":"Carregando sinopse…");
       const langNote=item.overview&&item.overviewLanguage&&item.overviewLanguage!=="pt-BR"?'<small class="synopsis-note">Sinopse no idioma original disponível.</small>':"";
-      const scorePrefix=item.kind==="book"?"★ Avaliação":"★ IMDb";
+      const scorePrefix=(item.kind==="book"||item.kind==="game")?"★ Avaliação":"★ IMDb";
       const imdbRating=item.imdb?`${scorePrefix} ${Number(item.imdb).toFixed(1)}`:`${scorePrefix} Sem nota`;
       const trailerHref=getTrailerLink(item);
       const videoBtnLabel=item.kind==="book"?"▶ Resenhas":"▶ Trailer";
@@ -1630,6 +1819,21 @@
     renderSearchPreview();
     $("#detail-dialog").showModal();
 
+    if(item.kind==="game"){
+      const rk=rawgKeyNow();
+      if(!item.metaCheckedAt){
+        if(rk && item.rawgId){
+          try{
+            const d=await fetchRawgDetails(rk,item.rawgId);
+            item.overview=d.overview||"";item.studio=d.studio||"";
+            if(d.genres.length)item.genres=d.genres;
+          }catch{}
+        }
+        item.metaCheckedAt=new Date().toISOString();
+        if($("#detail-dialog").open)renderSearchPreview();
+      }
+      return;
+    }
     if(item.kind==="book"){
       if(!item.overview && item.openLibKey){
         await fetchOpenLibrarySynopsis(item);
@@ -1693,6 +1897,7 @@
     $("#tmdb-key").value=c.tmdbKey||data.settings?.apiKeys?.tmdbKey||"";
     $("#omdb-key").value=c.omdbKey||data.settings?.apiKeys?.omdbKey||"";
     if($("#gbooks-key"))$("#gbooks-key").value=c.gbooksKey||data.settings?.apiKeys?.gbooksKey||"";
+    if($("#rawg-key"))$("#rawg-key").value=c.rawgKey||data.settings?.apiKeys?.rawgKey||"";
     setSyncState(c.owner&&c.repo&&c.token?"connected":"",c.owner&&c.repo&&c.token?"GitHub configurado":"Somente neste dispositivo");
   }
   function saveSettings(){const c=getConfig();Object.assign(c,{owner:$("#gh-owner").value.trim(),repo:$("#gh-repo").value.trim(),branch:$("#gh-branch").value.trim()||"main",path:$("#gh-path").value.trim()||"data.json",token:$("#gh-token").value.trim()});setConfig(c);setSyncState(c.owner&&c.repo&&c.token?"connected":"",c.owner&&c.repo&&c.token?"GitHub configurado":"Somente neste dispositivo");toast("Configurações do GitHub salvas neste dispositivo.");}
@@ -1701,8 +1906,9 @@
     c.tmdbKey=$("#tmdb-key").value.trim();
     c.omdbKey=$("#omdb-key").value.trim();
     c.gbooksKey=$("#gbooks-key")?$("#gbooks-key").value.trim():"";
+    c.rawgKey=$("#rawg-key")?$("#rawg-key").value.trim():"";
     setConfig(c);
-    data.settings={...(data.settings||{}),apiKeys:{tmdbKey:c.tmdbKey,omdbKey:c.omdbKey,gbooksKey:c.gbooksKey},updatedAt:new Date().toISOString()};
+    data.settings={...(data.settings||{}),apiKeys:{tmdbKey:c.tmdbKey,omdbKey:c.omdbKey,gbooksKey:c.gbooksKey,rawgKey:c.rawgKey},updatedAt:new Date().toISOString()};
     saveLocal();
     toast(c.owner&&c.repo&&c.token?"Chaves salvas. Sincronizando com o repositório privado…":"Chaves salvas neste dispositivo. Configure o GitHub para sincronizá-las.");
   }
@@ -1729,7 +1935,7 @@
     [...(remote.items||[]),...(local.items||[])].forEach(item=>{
       const old=map.get(item.id);
       if(!old||new Date(item.updatedAt||item.createdAt||0)>=new Date(old.updatedAt||old.createdAt||0)){
-        map.set(item.id,{...item,providers:item.kind==="book"?[]:normalizeProviders(item.providers)});
+        map.set(item.id,{...item,providers:(item.kind==="book"||item.kind==="game")?[]:normalizeProviders(item.providers)});
       }
     });
     const deleted=new Map();
@@ -1743,7 +1949,7 @@
       if(item&&new Date(entry.deletedAt)>=new Date(item.updatedAt||item.createdAt||0))map.delete(id);
     }
     const ls=local.settings||{},rs=remote.settings||{},localKeys=ls.apiKeys||{},remoteKeys=rs.apiKeys||{};
-    const localHas=!!(localKeys.tmdbKey||localKeys.omdbKey||localKeys.gbooksKey),remoteHas=!!(remoteKeys.tmdbKey||remoteKeys.omdbKey||remoteKeys.gbooksKey);
+    const localHas=!!(localKeys.tmdbKey||localKeys.omdbKey||localKeys.gbooksKey||localKeys.rawgKey),remoteHas=!!(remoteKeys.tmdbKey||remoteKeys.omdbKey||remoteKeys.gbooksKey||remoteKeys.rawgKey);
     let chosen;
     if(localHas&&remoteHas)chosen=new Date(ls.updatedAt||0)>=new Date(rs.updatedAt||0)?ls:rs;
     else if(localHas)chosen=ls;
@@ -1753,7 +1959,7 @@
       version:1,
       items:(()=>{const arr=[...map.values()];freezeWatchedAt(arr);return arr})(),
       deleted:pruneDeleted([...deleted.values()]),
-      settings:{apiKeys:{tmdbKey:chosen?.apiKeys?.tmdbKey||"",omdbKey:chosen?.apiKeys?.omdbKey||"",gbooksKey:chosen?.apiKeys?.gbooksKey||""},updatedAt:chosen?.updatedAt||null},
+      settings:{apiKeys:{tmdbKey:chosen?.apiKeys?.tmdbKey||"",omdbKey:chosen?.apiKeys?.omdbKey||"",gbooksKey:chosen?.apiKeys?.gbooksKey||"",rawgKey:chosen?.apiKeys?.rawgKey||""},updatedAt:chosen?.updatedAt||null},
       updatedAt:new Date().toISOString()
     };
   }
@@ -1809,8 +2015,8 @@
         toast("Conexão com o GitHub validada.");
         return;
       }
-      const legacyKeys={tmdbKey:c.tmdbKey||"",omdbKey:c.omdbKey||"",gbooksKey:c.gbooksKey||""};
-      if((legacyKeys.tmdbKey||legacyKeys.omdbKey||legacyKeys.gbooksKey)&&!data.settings?.updatedAt){
+      const legacyKeys={tmdbKey:c.tmdbKey||"",omdbKey:c.omdbKey||"",gbooksKey:c.gbooksKey||"",rawgKey:c.rawgKey||""};
+      if((legacyKeys.tmdbKey||legacyKeys.omdbKey||legacyKeys.gbooksKey||legacyKeys.rawgKey)&&!data.settings?.updatedAt){
         data.settings={apiKeys:legacyKeys,updatedAt:new Date().toISOString()};
       }
       const initialMerged=mergeData(data,initialRemote.data);
@@ -1821,10 +2027,12 @@
       updatedConfig.tmdbKey=data.settings?.apiKeys?.tmdbKey||"";
       updatedConfig.omdbKey=data.settings?.apiKeys?.omdbKey||"";
       updatedConfig.gbooksKey=data.settings?.apiKeys?.gbooksKey||"";
+      updatedConfig.rawgKey=data.settings?.apiKeys?.rawgKey||"";
       setConfig(updatedConfig);
       if($("#tmdb-key"))$("#tmdb-key").value=updatedConfig.tmdbKey;
       if($("#omdb-key"))$("#omdb-key").value=updatedConfig.omdbKey;
       if($("#gbooks-key"))$("#gbooks-key").value=updatedConfig.gbooksKey;
+      if($("#rawg-key"))$("#rawg-key").value=updatedConfig.rawgKey;
       render();
       setSyncState("connected","Sincronizado com GitHub");
       $("#sync-message").textContent=`Sincronizado em ${new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}.`;
@@ -1974,7 +2182,7 @@
   function setupSwipeSlider(){
     const area=$("#collection-grid");
     const emptyArea=$("#empty-state");
-    const views=["movie","tv","watched","book"];
+    const views=["movie","tv","watched","book","game"];
     let startX=0, startY=0, tracking=false;
 
     const onStart=(e)=>{
@@ -2090,7 +2298,8 @@
         imdb:Number($("#manual-imdb").value)||null,
         imdbSource:$("#manual-imdb").value.trim()?"manual":"",
         poster:$("#manual-poster").value.trim(),
-        notes:$("#manual-notes")?.value.trim()||""
+        notes:$("#manual-notes")?.value.trim()||"",
+        platform:$("#manual-kind").value==="game"?platformKey($("#manual-platform")?.value):""
       },{keepDialog:true})){
         closeSearchPage();
         $("#manual-form").reset();
@@ -2165,11 +2374,22 @@
         if(item){
           const nextWatched=!item.watched;
           updateItem(item.id,{watched:nextWatched,watchedAt:nextWatched?new Date().toISOString():null,completedByEpisodes:false});
-          if(item.kind==="book"){
+          if(item.kind==="game"){
+            toast(nextWatched?`Jogo movido para ${new Date().getFullYear()} (jogados).`:"Jogo voltou para Quero jogar.");
+          }else if(item.kind==="book"){
             toast(nextWatched?"Livro marcado como lido.":"Livro marcado como não lido.");
           }else{
             toast(nextWatched?"Movido para Assistidos.":"Retornado para sua lista.");
           }
+        }
+        return;
+      }
+      const platBtn=e.target.closest("[data-set-platform]");
+      if(platBtn){
+        const it=get(platBtn.dataset.id);
+        if(it){
+          const k=platBtn.dataset.setPlatform;
+          updateItem(it.id,{platform:it.platform===k?"":k});
         }
         return;
       }
@@ -2241,7 +2461,9 @@
       const imdb=imdbVal!==""?Number(imdbVal):null;
       const poster=$("#edit-poster").value.trim();
       const notes=$("#edit-notes").value.trim();
+      const platform=kind==="game"?platformKey($("#edit-platform")?.value):(item.platform||"");
       updateItem(id,{
+        platform,
         kind,
         title,
         year,
