@@ -126,6 +126,164 @@
     return `https://image.tmdb.org/t/p/w92${str.startsWith("/")?str:`/${str}`}`;
   }
 
+  // ===== Capa própria (foto da galeria): recorte, compactação e envio ao GitHub =====
+  const COVER_CACHE="minhas-listas-covers",COVER_CACHE_URL="https://covers.local/";
+  const coverBlobs=new Map(),coverLoading=new Set(),coverFailed=new Set();
+  let coverRenderTimer=null,coverUploadBusy=false;
+  const isCustomCover=p=>typeof p==="string"&&(p.startsWith("gh:")||p.startsWith("data:image/"));
+  const encPath=p=>p.split("/").map(encodeURIComponent).join("/");
+
+  // "gh:covers/x.jpg" = arquivo no repositório privado; é baixado com o token e guardado em cache
+  function posterSrc(p){
+    if(!p)return "";
+    if(p.startsWith("gh:")){
+      const b=coverBlobs.get(p);
+      if(!b)loadCover(p);
+      return b||"";
+    }
+    return p;
+  }
+  function scheduleCoverRender(){
+    clearTimeout(coverRenderTimer);
+    coverRenderTimer=setTimeout(()=>{
+      if(!$("#search-page")?.hidden)return;
+      render();
+      const open=$("#detail-dialog").open&&!$("#inline-edit-form")?$("#detail-content [data-toggle-watched]")?.dataset.toggleWatched:null;
+      if(open)rerenderDetailIf(open);
+    },150);
+  }
+  async function loadCover(ref){
+    if(coverBlobs.has(ref)||coverLoading.has(ref)||coverFailed.has(ref))return;
+    coverLoading.add(ref);
+    try{
+      const path=ref.slice(3);
+      let blob=null,cache=null;
+      try{cache=await caches.open(COVER_CACHE);const hit=await cache.match(COVER_CACHE_URL+path);if(hit)blob=await hit.blob()}catch{}
+      if(!blob){
+        const c=backupConfig();
+        if(!c)throw new Error("sem GitHub");
+        const r=await fetch(`${ghContentsUrl(c,encPath(path))}?ref=${encodeURIComponent(c.branch)}`,{headers:{...ghHeaders(c.token),"Accept":"application/vnd.github.raw+json"}});
+        if(!r.ok)throw new Error(String(r.status));
+        blob=new Blob([await r.arrayBuffer()],{type:"image/jpeg"});
+        try{await cache?.put(COVER_CACHE_URL+path,new Response(blob,{headers:{"Content-Type":"image/jpeg"}}))}catch{}
+      }
+      coverBlobs.set(ref,URL.createObjectURL(blob));
+      scheduleCoverRender();
+    }catch{coverFailed.add(ref)}
+    finally{coverLoading.delete(ref)}
+  }
+  function dataUrlToBlob(u){
+    const [head,b64]=u.split(",");const bin=atob(b64);const arr=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+    return new Blob([arr],{type:(head.match(/:(.*?);/)||[])[1]||"image/jpeg"});
+  }
+  // Envia ao repositório as capas ainda guardadas como "data:" e troca por "gh:covers/..."
+  async function uploadPendingCovers(){
+    if(coverUploadBusy)return;
+    const c=backupConfig();if(!c)return;
+    const todo=data.items.filter(x=>typeof x.poster==="string"&&x.poster.startsWith("data:image/"));
+    if(!todo.length)return;
+    coverUploadBusy=true;
+    let changed=false;
+    try{
+      for(const it of todo){
+        const path=`covers/${it.id}-${Date.now().toString(36)}.jpg`;
+        try{
+          const r=await fetch(ghContentsUrl(c,encPath(path)),{
+            method:"PUT",headers:{...ghHeaders(c.token),"Content-Type":"application/json"},
+            body:JSON.stringify({message:`Capa de "${String(it.title).slice(0,60)}"`,content:it.poster.split(",")[1],branch:c.branch})
+          });
+          if(!r.ok)continue;
+          const cur=get(it.id);
+          if(cur&&cur.poster===it.poster){
+            const ref="gh:"+path;
+            coverBlobs.set(ref,URL.createObjectURL(dataUrlToBlob(it.poster)));
+            cur.poster=ref;cur.updatedAt=new Date().toISOString();changed=true;
+          }
+        }catch{/* sem rede: tenta de novo depois */}
+      }
+    }finally{coverUploadBusy=false}
+    if(changed)saveLocal();
+  }
+  async function deleteCoverFile(ref){
+    const c=backupConfig();
+    if(!c||typeof ref!=="string"||!ref.startsWith("gh:"))return;
+    const path=ref.slice(3),url=ghContentsUrl(c,encPath(path));
+    try{
+      const g=await fetch(`${url}?ref=${encodeURIComponent(c.branch)}`,{headers:ghHeaders(c.token)});
+      if(g.ok){
+        const j=await g.json();
+        await fetch(url,{method:"DELETE",headers:{...ghHeaders(c.token),"Content-Type":"application/json"},body:JSON.stringify({message:"Remove capa substituída",sha:j.sha,branch:c.branch})});
+      }
+    }catch{}
+    coverBlobs.delete(ref);
+    try{(await caches.open(COVER_CACHE)).delete(COVER_CACHE_URL+path)}catch{}
+  }
+
+  // ----- Recorte -----
+  function openCropper(file){
+    return new Promise(resolve=>{
+      const dlg=$("#crop-dialog"),cv=$("#crop-canvas"),ctx=cv.getContext("2d"),zoom=$("#crop-zoom");
+      const ac=new AbortController(),sig={signal:ac.signal};
+      const url=URL.createObjectURL(file),img=new Image();
+      let aspect="v",fw=300,fh=450,base=1,sc=1,ox=0,oy=0,finished=false;
+      const finish=v=>{if(finished)return;finished=true;ac.abort();URL.revokeObjectURL(url);if(dlg.open)dlg.close();resolve(v)};
+      const clamp=()=>{ox=Math.min(0,Math.max(fw-img.width*sc,ox));oy=Math.min(0,Math.max(fh-img.height*sc,oy))};
+      const draw=()=>{clamp();ctx.fillStyle="#111";ctx.fillRect(0,0,fw,fh);ctx.drawImage(img,ox,oy,img.width*sc,img.height*sc)};
+      const setAspect=a=>{
+        aspect=a;fw=a==="v"?300:450;fh=a==="v"?450:300;cv.width=fw;cv.height=fh;
+        base=Math.max(fw/img.width,fh/img.height);zoom.value=1;sc=base;
+        ox=(fw-img.width*sc)/2;oy=(fh-img.height*sc)/2;draw();
+        $$("[data-crop-aspect]").forEach(b=>b.classList.toggle("active",b.dataset.cropAspect===a));
+      };
+      const setZoom=z=>{const cx=fw/2,cy=fh/2,rx=(cx-ox)/sc,ry=(cy-oy)/sc;sc=base*z;ox=cx-rx*sc;oy=cy-ry*sc;draw()};
+      img.onerror=()=>{toast("Não foi possível abrir essa imagem.");finish(null)};
+      img.onload=()=>{
+        setAspect("v");dlg.showModal();
+        let drag=null;
+        const ratio=()=>cv.width/cv.getBoundingClientRect().width;
+        cv.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)},sig);
+        cv.addEventListener("pointermove",e=>{if(!drag)return;const r=ratio();ox+=(e.clientX-drag.x)*r;oy+=(e.clientY-drag.y)*r;drag={x:e.clientX,y:e.clientY};draw()},sig);
+        const up=()=>{drag=null};
+        cv.addEventListener("pointerup",up,sig);cv.addEventListener("pointercancel",up,sig);
+        cv.addEventListener("wheel",e=>{e.preventDefault();zoom.value=String(Math.min(4,Math.max(1,Number(zoom.value)*(e.deltaY<0?1.08:0.93))));setZoom(Number(zoom.value))},{...sig,passive:false});
+        zoom.addEventListener("input",()=>setZoom(Number(zoom.value)),sig);
+        $$("[data-crop-aspect]").forEach(b=>b.addEventListener("click",()=>setAspect(b.dataset.cropAspect),sig));
+        $("#crop-cancel").addEventListener("click",()=>finish(null),sig);
+        dlg.addEventListener("close",()=>finish(null),sig);
+        $("#crop-confirm").addEventListener("click",()=>{
+          const W=aspect==="v"?400:600,H=aspect==="v"?600:400,k=W/fw;
+          const o=document.createElement("canvas");o.width=W;o.height=H;
+          const c=o.getContext("2d");c.fillStyle="#111";c.fillRect(0,0,W,H);
+          c.drawImage(img,ox*k,oy*k,img.width*sc*k,img.height*sc*k);
+          let q=0.82,out=o.toDataURL("image/jpeg",q);
+          while(out.length>140000&&q>0.5){q-=0.08;out=o.toDataURL("image/jpeg",q)}
+          finish(out);
+        },sig);
+      };
+      img.src=url;
+    });
+  }
+  function coverPickerHtml(item){
+    const custom=item&&isCustomCover(item.poster);
+    const prev=custom?posterSrc(item.poster):"";
+    return `<div class="cover-picker full" id="${item?"edit":"manual"}-cover-picker" ${custom?'data-keep="1"':""}>
+      <div class="cover-picker-row">
+        <button type="button" class="secondary-button" data-cover-pick>📷 Foto da galeria</button>
+        <input type="file" class="cover-file" accept="image/*" hidden>
+        <img class="cover-preview" alt="Prévia da capa" ${prev?`src="${escapeHtml(prev)}"`:"hidden"}>
+        <button type="button" class="secondary-button" data-cover-remove ${custom?"":"hidden"}>Remover foto</button>
+      </div>
+      <small class="field-hint">Escolha uma foto ou print: você recorta, o app compacta e guarda na pasta covers/ do seu repositório. Tem prioridade sobre a URL acima.</small>
+    </div>`;
+  }
+  function resetCoverPicker(holder){
+    if(!holder)return;
+    holder.dataset.cover="";holder.dataset.keep="";
+    const p=holder.querySelector(".cover-preview");if(p){p.hidden=true;p.removeAttribute("src")}
+    const r=holder.querySelector("[data-cover-remove]");if(r)r.hidden=true;
+  }
+
   function kindLabel(kind){
     return kind==="game"?"Jogo":kind==="book"?"Livro":kind==="tv"?"Série":"Filme";
   }
@@ -460,7 +618,8 @@
   }
 
   function card(item){
-    const poster=item.poster?`<img class="poster" src="${escapeHtml(item.poster)}" alt="Pôster de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="poster-placeholder">${escapeHtml(item.title.slice(0,1).toUpperCase())}</div>`;
+    const cardPoster=posterSrc(item.poster);
+    const poster=cardPoster?`<img class="poster" src="${escapeHtml(cardPoster)}" alt="Pôster de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="poster-placeholder">${escapeHtml(item.title.slice(0,1).toUpperCase())}</div>`;
     const kindBadge=activeView==="watched"?` · ${kindLabel(item.kind)}`:"";
     const noteIndicator=item.notes?`<span class="note-dot" title="${escapeHtml(item.notes)}">✎</span>`:"";
     const scoreLabel=(item.kind==="book"||item.kind==="game")?"Aval.":"IMDb";
@@ -887,8 +1046,9 @@
   }
 
   function renderDetail(item, {editing=false, refreshing=false}={}){
-    const poster=item.poster
-      ? `<button type="button" class="detail-poster-btn" data-zoom-poster="${escapeHtml(item.poster)}" data-zoom-title="${escapeHtml(item.title)}" title="Ampliar capa" aria-label="Ver capa de ${escapeHtml(item.title)} em tela cheia"><img class="detail-poster" src="${escapeHtml(item.poster)}" alt="Pôster de ${escapeHtml(item.title)}"><span class="poster-zoom-badge" aria-hidden="true">⤢</span></button>`
+    const detailSrc=posterSrc(item.poster);
+    const poster=detailSrc
+      ? `<button type="button" class="detail-poster-btn" data-zoom-poster="${escapeHtml(detailSrc)}" data-zoom-title="${escapeHtml(item.title)}" title="Ampliar capa" aria-label="Ver capa de ${escapeHtml(item.title)} em tela cheia"><img class="detail-poster" src="${escapeHtml(detailSrc)}" alt="Pôster de ${escapeHtml(item.title)}"><span class="poster-zoom-badge" aria-hidden="true">⤢</span></button>`
       : `<div class="detail-poster poster-placeholder">${escapeHtml(item.title[0]||"?")}</div>`;
     const current=item.myRating||0;
     const clearBtn=current>0?`<button type="button" class="clear-stars-btn" data-detail-rate="0" data-id="${item.id}" title="Zerar estrelas" aria-label="Zerar estrelas">✕ Zerar</button>`:"";
@@ -928,8 +1088,9 @@
               <input id="edit-imdb" type="number" min="0" max="10" step="0.1" value="${escapeHtml(item.imdb||"")}">
             </label>
             <label class="field-label full">URL da capa
-              <input id="edit-poster" type="url" placeholder="https://..." value="${escapeHtml(item.poster||"")}">
+              <input id="edit-poster" type="url" placeholder="https://..." value="${escapeHtml(/^https?:/i.test(item.poster||"")?item.poster:"")}">
             </label>
+            ${coverPickerHtml(item)}
             <label class="field-label full">Notas pessoais / Quem indicou
               <input id="edit-notes" maxlength="240" placeholder="Ex.: Indicação do João" value="${escapeHtml(item.notes||"")}">
             </label>
@@ -2008,6 +2169,7 @@
       validateGitHub(c);
       setSyncState("busy","Conectando ao GitHub...");
       $("#sync-message").textContent="Conectando...";
+      if(!testOnly)await uploadPendingCovers();
       const initialRemote=await remoteRead(c);
       if(testOnly){
         setSyncState("connected","GitHub conectado");
@@ -2297,12 +2459,13 @@
         year:Number($("#manual-year").value)||null,
         imdb:Number($("#manual-imdb").value)||null,
         imdbSource:$("#manual-imdb").value.trim()?"manual":"",
-        poster:$("#manual-poster").value.trim(),
+        poster:$("#manual-cover-picker")?.dataset.cover||$("#manual-poster").value.trim(),
         notes:$("#manual-notes")?.value.trim()||"",
         platform:$("#manual-kind").value==="game"?platformKey($("#manual-platform")?.value):""
       },{keepDialog:true})){
         closeSearchPage();
         $("#manual-form").reset();
+        setTimeout(uploadPendingCovers,100);
       }
     });
 
@@ -2459,7 +2622,11 @@
       const year=Number($("#edit-year").value)||null;
       const imdbVal=$("#edit-imdb").value.trim();
       const imdb=imdbVal!==""?Number(imdbVal):null;
-      const poster=$("#edit-poster").value.trim();
+      const holder=$("#edit-cover-picker");
+      const coverData=holder?.dataset.cover||"";
+      const keepCustom=holder?.dataset.keep==="1";
+      const poster=coverData||$("#edit-poster").value.trim()||(keepCustom?item.poster:"");
+      const oldPoster=item.poster;
       const notes=$("#edit-notes").value.trim();
       const platform=kind==="game"?platformKey($("#edit-platform")?.value):(item.platform||"");
       updateItem(id,{
@@ -2473,8 +2640,28 @@
         notes
       });
       toast("Título atualizado.");
+      if(isCustomCover(oldPoster)&&oldPoster!==poster)deleteCoverFile(oldPoster);
+      if(coverData)setTimeout(uploadPendingCovers,100);
     });
 
+    document.addEventListener("click",e=>{
+      const pick=e.target.closest("[data-cover-pick]");
+      if(pick){pick.closest(".cover-picker").querySelector(".cover-file").click();return}
+      const rm=e.target.closest("[data-cover-remove]");
+      if(rm){resetCoverPicker(rm.closest(".cover-picker"))}
+    });
+    document.addEventListener("change",async e=>{
+      const input=e.target.closest?.(".cover-file");
+      if(!input||!input.files?.length)return;
+      const holder=input.closest(".cover-picker"),file=input.files[0];
+      input.value="";
+      const out=await openCropper(file);
+      if(!out)return;
+      holder.dataset.cover=out;holder.dataset.keep="";
+      const p=holder.querySelector(".cover-preview");p.src=out;p.hidden=false;
+      holder.querySelector("[data-cover-remove]").hidden=false;
+    });
+    $("#manual-form").addEventListener("reset",()=>resetCoverPicker($("#manual-cover-picker")));
     $("#save-settings").onclick=saveSettings;
     $("#save-api-keys").onclick=saveApiKeys;
     $("#test-sync").onclick=()=>{saveSettings();syncGitHub(true)};
@@ -2493,6 +2680,7 @@
   render();
   if("serviceWorker"in navigator&&location.protocol!=="file:")window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
   setTimeout(checkBackupReminder,2500);
+  setTimeout(uploadPendingCovers,3500);
   const cfg=getConfig();
   if(cfg.owner&&cfg.repo&&cfg.token){
     setSyncState("connected","GitHub configurado");

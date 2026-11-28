@@ -113,6 +113,7 @@
             <label class="field-label">Ano<input id="manual-year" type="number" min="1000" max="2100" placeholder="2026"></label>
             <label class="field-label">Nota (0 a 10)<input id="manual-imdb" type="number" min="0" max="10" step="0.1" placeholder="Ex.: 8.7"></label>
             <label class="field-label full">URL da capa (opcional)<input id="manual-poster" type="url" placeholder="https://..."></label>
+            <div class="cover-picker full" id="manual-cover-picker"><div class="cover-picker-row"><button type="button" class="secondary-button" data-cover-pick>📷 Foto da galeria</button><input type="file" class="cover-file" accept="image/*" hidden><img class="cover-preview" alt="Prévia da capa" hidden><button type="button" class="secondary-button" data-cover-remove hidden>Remover foto</button></div><small class="field-hint">Escolha uma foto ou print: você recorta, o app compacta e guarda na pasta covers/ do seu repositório. Tem prioridade sobre a URL acima.</small></div>
             <label class="field-label full">Notas / Quem indicou (opcional)<input id="manual-notes" maxlength="240" placeholder="Ex.: Indicação do João · Ler nas férias"></label>
           </div><div class="dialog-actions"><button type="reset" class="secondary-button">Limpar</button><button type="submit" class="primary-button">Adicionar à lista</button></div></form>
         </details>
@@ -160,6 +161,19 @@
     <div class="dialog-card detail-card" id="detail-form">
       <button type="button" class="icon-button detail-close close-dialog" aria-label="Fechar">×</button>
       <div id="detail-content"></div>
+    </div>
+  </dialog>
+
+  <dialog id="crop-dialog" class="dialog">
+    <div class="dialog-card crop-card">
+      <div class="dialog-heading"><div><p class="eyebrow">CAPA PERSONALIZADA</p><h2>Recortar imagem</h2></div></div>
+      <p class="field-hint">Arraste para posicionar e use o controle para ampliar.</p>
+      <div class="crop-stage"><canvas id="crop-canvas" width="300" height="450"></canvas></div>
+      <div class="crop-controls">
+        <div class="crop-aspects"><button type="button" class="secondary-button active" data-crop-aspect="v">Vertical 2:3</button><button type="button" class="secondary-button" data-crop-aspect="h">Horizontal 3:2</button></div>
+        <label class="crop-zoom-label">Zoom <input id="crop-zoom" type="range" min="1" max="4" step="0.01" value="1"></label>
+      </div>
+      <div class="dialog-actions"><button type="button" class="secondary-button" id="crop-cancel">Cancelar</button><button type="button" class="primary-button" id="crop-confirm">Usar imagem</button></div>
     </div>
   </dialog>
 
