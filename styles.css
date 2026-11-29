@@ -320,3 +320,10 @@ button.plat-opt:hover{border-color:#9b5cff88;color:var(--text)}
 .buy-total b{color:var(--text);font-size:16px}
 @media (hover:hover) and (pointer:fine){.cover-cam{display:none}}
 .imdb-badge.price-badge{top:auto;bottom:10px;left:8px;font-size:11px}
+
+@media(min-width:801px){.tabs{display:none}}
+.buy-cat-list{display:contents}
+.buy-cat-new{padding:9px 16px;border:1px dashed #9b5cff88;border-radius:999px;background:transparent;color:#c9a8ff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.buy-newcat-wrap{flex:1 1 100%}
+.buy-newcat-wrap[hidden]{display:none}
+.buy-newcat-wrap input{width:100%}

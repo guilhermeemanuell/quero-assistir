@@ -262,7 +262,9 @@
   }
   const posStyle=item=>item&&item.posterPos&&/^\d{1,3}% \d{1,3}%$/.test(item.posterPos)?` style="object-position:${item.posterPos}"`:"";
   function buyCatsHtml(name,sel){
-    return Object.entries(BUY_CATS).map(([k,l])=>`<label class="buy-cat"><input type="radio" name="${name}" value="${k}" ${k===sel?"checked":""}><span>${l}</span></label>`).join("");
+    const all=[...Object.keys(BUY_CATS),...customBuyCats()];
+    if(sel&&!all.includes(sel))all.push(sel);
+    return all.map(k=>`<label class="buy-cat"><input type="radio" name="${name}" value="${escapeHtml(k)}" ${k===sel?"checked":""}><span>${escapeHtml(buyCatLabel(k))}</span></label>`).join("");
   }
   function coverPickerHtml(item){
     const custom=item&&isCustomCover(item.poster);
@@ -286,8 +288,19 @@
     const r=holder.querySelector("[data-cover-remove]");if(r)r.hidden=true;
   }
 
-  const BUY_CATS={eletronico:"Eletrônico",vestuario:"Vestuário"};
-  const buyCat=v=>BUY_CATS[v]?v:"eletronico";
+  const BUY_CATS={eletronico:"Eletrônico",vestuario:"Vestuário",toys:"Toys",diversos:"Diversos"};
+  // categoria própria é guardada como "c:Nome"
+  const buyCat=v=>BUY_CATS[v]?v:(typeof v==="string"&&/^c:.+/.test(v)?v:"eletronico");
+  const buyCatLabel=v=>BUY_CATS[v]||String(v||"").replace(/^c:/,"")||BUY_CATS.eletronico;
+  const customBuyCats=()=>[...new Set(data.items.filter(x=>x.kind==="buy"&&/^c:.+/.test(x.category||"")).map(x=>x.category))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  function resolveNewBuyCat(name){
+    const n=String(name||"").trim().replace(/\s+/g," ").slice(0,24);
+    if(!n)return "";
+    const low=n.toLocaleLowerCase("pt-BR");
+    const b=Object.entries(BUY_CATS).find(([,l])=>l.toLocaleLowerCase("pt-BR")===low);
+    if(b)return b[0];
+    return customBuyCats().find(c=>buyCatLabel(c).toLocaleLowerCase("pt-BR")===low)||"c:"+n;
+  }
   function parsePrice(v){
     let t=String(v??"").replace(/[^\d.,]/g,"");
     if(!t)return null;
@@ -609,9 +622,7 @@
   function renderGrid(list){
     if(activeView==="buy"){
       const todo=list.filter(x=>!x.watched),done=list.filter(x=>x.watched);
-      const sum=a=>a.reduce((t,x)=>t+(Number(x.price)||0),0);
-      const total=list.length?`<div class="buy-total"><span>A comprar: <b>${money(sum(todo))}</b> <small>(${todo.length} ${todo.length===1?"item":"itens"})</small></span>${done.length?`<span>Comprado: <b>${money(sum(done))}</b></span>`:""}</div>`:"";
-      return total+todo.map(card).join("")+done.map(card).join("");
+      return todo.map(card).join("")+done.map(card).join("");
     }
     if(activeView==="game"){
       const todo=list.filter(x=>!x.watched),done=list.filter(x=>x.watched);
@@ -657,7 +668,7 @@
     const scoreLabel=(item.kind==="book"||item.kind==="game")?"Aval.":"IMDb";
     if(item.kind==="buy"){
       const bp=cardPoster?`<img class="poster"${posStyle(item)} src="${escapeHtml(cardPoster)}" alt="Foto de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="poster-placeholder">${escapeHtml(item.title.slice(0,1).toUpperCase())}</div>`;
-      return `<article class="media-card ${item.watched?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${bp}<span class="imdb-badge price-badge">${item.price!=null&&item.price!==""?money(item.price):"Sem preço"}</span>${item.watched?'<span class="watched-ribbon">✓ COMPRADO</span>':""}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button></div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${BUY_CATS[buyCat(item.category)]} · ${fmtDate(item.createdAt)}${noteIndicator}</div></article>`;
+      return `<article class="media-card ${item.watched?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${bp}<span class="imdb-badge price-badge">${item.price!=null&&item.price!==""?money(item.price):"Sem preço"}</span>${item.watched?'<span class="watched-ribbon">✓ COMPRADO</span>':""}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button></div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${escapeHtml(buyCatLabel(buyCat(item.category)))} · ${fmtDate(item.createdAt)}${noteIndicator}</div></article>`;
     }
     const doneRibbon=item.watched?`<span class="watched-ribbon">${item.kind==="book"?"✓ LIDO":item.kind==="game"?"✓ JOGADO":"✓ ASSISTIDO"}</span>`:"";
     return `<article class="media-card ${item.watched && item.kind==="book"?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${poster}<span class="imdb-badge"><b>${scoreLabel}</b> ${item.imdb?Number(item.imdb).toFixed(1):"—"}</span>${doneRibbon}${epCardBadge(item)}${item.kind==="game"?platformBadges(item):""}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button></div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${item.year||"Ano não informado"}${kindBadge}${noteIndicator}</div>${stars(item)}</article>`;
@@ -1137,7 +1148,7 @@
             <p class="eyebrow">COMPRAR · ${item.watched?"COMPRADO":"A COMPRAR"}</p>
             <h2>${escapeHtml(item.title)}</h2>
             <p class="buy-price">${item.price!=null&&item.price!==""?money(item.price):"Sem preço"}</p>
-            <p class="detail-genres"><span>${BUY_CATS[buyCat(item.category)]}</span></p>
+            <p class="detail-genres"><span>${escapeHtml(buyCatLabel(buyCat(item.category)))}</span></p>
             <p class="detail-runtime">Adicionado em ${fmtDate(item.createdAt)}${item.watched&&item.watchedAt?` · Comprado em ${fmtDate(item.watchedAt)}`:""}</p>
           </div>
         </div>
@@ -2022,6 +2033,8 @@
       $("#add-error").textContent="";
       $("#buy-date").textContent=new Date().toLocaleDateString("pt-BR");
       $("#buy-form").reset();resetCoverPicker($("#buy-cover-picker"));
+      $("#buy-cat-list").innerHTML=buyCatsHtml("buy-cat","eletronico");
+      $("#buy-newcat-wrap").hidden=true;
       selectedSearch.clear();$("#selection-bar").hidden=true;
       document.body.classList.add("search-page-active");
       $("#search-page").hidden=false;$("#library-section").hidden=true;$(".stats").hidden=true;
@@ -2571,8 +2584,9 @@
       e.preventDefault();
       const name=$("#buy-name").value.trim();
       if(!name){$("#add-error").textContent="Informe o nome do produto.";return}
-      const cat=buyCat($('input[name="buy-cat"]:checked')?.value);
-      if(addItem({kind:"buy",title:name,price:parsePrice($("#buy-price").value),category:cat,genres:[BUY_CATS[cat]],poster:$("#buy-cover-picker").dataset.cover||$("#buy-poster").value.trim(),posterPos:$("#buy-cover-picker").dataset.cover?$("#buy-cover-picker").dataset.pos:"",notes:$("#buy-notes").value.trim()},{keepDialog:true})){
+      const typed=$("#buy-newcat-wrap").hidden?"":resolveNewBuyCat($("#buy-newcat").value);
+      const cat=buyCat(typed||$('input[name="buy-cat"]:checked')?.value);
+      if(addItem({kind:"buy",title:name,price:parsePrice($("#buy-price").value),category:cat,genres:[buyCatLabel(cat)],poster:$("#buy-cover-picker").dataset.cover||$("#buy-poster").value.trim(),posterPos:$("#buy-cover-picker").dataset.cover?$("#buy-cover-picker").dataset.pos:"",notes:$("#buy-notes").value.trim()},{keepDialog:true})){
         closeSearchPage();
         $("#buy-form").reset();resetCoverPicker($("#buy-cover-picker"));
         setTimeout(uploadPendingCovers,100);
@@ -2757,7 +2771,7 @@
         const posterB=coverB||$("#edit-poster").value.trim()||(holderB?.dataset.keep==="1"?item.poster:"");
         const oldB=item.poster;
         const cat=buyCat($('input[name="edit-cat"]:checked')?.value);
-        updateItem(id,{title:$("#edit-title").value.trim()||item.title,price:parsePrice($("#edit-price").value),category:cat,genres:[BUY_CATS[cat]],poster:posterB,posterPos:coverB?holderB.dataset.pos:(!$("#edit-poster").value.trim()&&holderB?.dataset.keep==="1"?(item.posterPos||""):""),notes:$("#edit-notes").value.trim()});
+        updateItem(id,{title:$("#edit-title").value.trim()||item.title,price:parsePrice($("#edit-price").value),category:cat,genres:[buyCatLabel(cat)],poster:posterB,posterPos:coverB?holderB.dataset.pos:(!$("#edit-poster").value.trim()&&holderB?.dataset.keep==="1"?(item.posterPos||""):""),notes:$("#edit-notes").value.trim()});
         toast("Item atualizado.");
         if(isCustomCover(oldB)&&oldB!==posterB)deleteCoverFile(oldB);
         if(coverB)setTimeout(uploadPendingCovers,100);
@@ -2841,7 +2855,12 @@
       handleCoverFile(holder,f);
     });
     $("#manual-form").addEventListener("reset",()=>resetCoverPicker($("#manual-cover-picker")));
-    $("#buy-form").addEventListener("reset",()=>resetCoverPicker($("#buy-cover-picker")));
+    $("#buy-form").addEventListener("reset",()=>{resetCoverPicker($("#buy-cover-picker"));$("#buy-newcat-wrap").hidden=true});
+    $("#buy-newcat-btn").addEventListener("click",()=>{
+      const w=$("#buy-newcat-wrap");w.hidden=!w.hidden;
+      if(!w.hidden){$("#buy-newcat").value="";$("#buy-newcat").focus()}
+    });
+    $("#buy-cat-list").addEventListener("change",()=>{$("#buy-newcat-wrap").hidden=true});
     $("#save-settings").onclick=saveSettings;
     $("#save-api-keys").onclick=saveApiKeys;
     $("#test-sync").onclick=()=>{saveSettings();syncGitHub(true)};
