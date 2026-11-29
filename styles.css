@@ -333,3 +333,9 @@ button.plat-opt:hover{border-color:#9b5cff88;color:var(--text)}
 .search-page-heading #search-back{flex:0 0 auto;white-space:nowrap}
 /* Celular: ao adicionar, esconde categorias e biblioteca (o atributo hidden era anulado pelo display do layout) */
 @media(max-width:800px){body.search-page-active .stats,body.search-page-active .library-section{display:none!important}}
+
+.plat-divider{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:8px 0 -2px;color:var(--muted)}
+.plat-divider-name{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--text)}
+.plat-divider .plat-chip{position:static}
+.plat-divider-count{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
+.plat-divider::after{content:"";flex:1;height:1px;background:var(--line)}

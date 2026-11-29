@@ -619,6 +619,14 @@
     return `<div class="year-mood"><div class="mood-genres">${chipsG}${chipsP}</div></div>`;
   }
 
+  // Dentro de cada ano, separa os jogos por plataforma (jogo com várias plataformas aparece em cada uma)
+  function gameByPlatform(items){
+    const groups=PLATFORM_ORDER.map(k=>[k,items.filter(it=>itemPlatforms(it).includes(k))]).filter(([,a])=>a.length);
+    const none=items.filter(it=>!itemPlatforms(it).length);
+    if(none.length)groups.push(["",none]);
+    return groups.map(([k,a])=>`<div class="plat-divider"><span class="plat-divider-name">${k?platformChip(k)+escapeHtml(PLATFORMS[k].label):"Sem plataforma"}</span><span class="plat-divider-count">${a.length}</span></div>${a.map(card).join("")}`).join("");
+  }
+
   function renderGrid(list){
     if(activeView==="buy"){
       const todo=list.filter(x=>!x.watched),done=list.filter(x=>x.watched);
@@ -630,7 +638,7 @@
       for(const it of done){const y=watchedYear(it);if(!byYear.has(y))byYear.set(y,[]);byYear.get(y).push(it)}
       const groups=[...byYear.keys()].sort((a,b)=>b-a).map(y=>{
         const items=byYear.get(y);
-        return `<div class="year-divider"><div class="year-head" role="heading" aria-level="3"><span class="year-label">${y||"Sem data"}</span><span class="year-count">${items.length} ${items.length===1?"jogo jogado":"jogos jogados"}</span></div>${gameYearMood(items)}</div>${items.map(card).join("")}`;
+        return `<div class="year-divider"><div class="year-head" role="heading" aria-level="3"><span class="year-label">${y||"Sem data"}</span><span class="year-count">${items.length} ${items.length===1?"jogo jogado":"jogos jogados"}</span></div>${gameYearMood(items)}</div>${gameByPlatform(items)}`;
       }).join("");
       return todo.map(card).join("")+groups;
     }
