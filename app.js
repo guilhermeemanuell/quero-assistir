@@ -221,49 +221,46 @@
   }
 
   // ----- Recorte -----
+  // O quadro vertical só define o enquadramento dos cards (padrão do layout).
+  // A imagem guardada é a original (reduzida), para a ampliação mostrar o formato real.
   function openCropper(file){
     return new Promise(resolve=>{
-      const dlg=$("#crop-dialog"),cv=$("#crop-canvas"),ctx=cv.getContext("2d"),zoom=$("#crop-zoom");
+      const dlg=$("#crop-dialog"),cv=$("#crop-canvas"),ctx=cv.getContext("2d");
       const ac=new AbortController(),sig={signal:ac.signal};
       const url=URL.createObjectURL(file),img=new Image();
-      let aspect="v",fw=300,fh=450,base=1,sc=1,ox=0,oy=0,finished=false;
+      const fw=300,fh=450;let sc=1,ox=0,oy=0,finished=false;
+      cv.width=fw;cv.height=fh;
       const finish=v=>{if(finished)return;finished=true;ac.abort();URL.revokeObjectURL(url);if(dlg.open)dlg.close();resolve(v)};
       const clamp=()=>{ox=Math.min(0,Math.max(fw-img.width*sc,ox));oy=Math.min(0,Math.max(fh-img.height*sc,oy))};
       const draw=()=>{clamp();ctx.fillStyle="#111";ctx.fillRect(0,0,fw,fh);ctx.drawImage(img,ox,oy,img.width*sc,img.height*sc)};
-      const setAspect=a=>{
-        aspect=a;fw=a==="v"?300:450;fh=a==="v"?450:300;cv.width=fw;cv.height=fh;
-        base=Math.max(fw/img.width,fh/img.height);zoom.value=1;sc=base;
-        ox=(fw-img.width*sc)/2;oy=(fh-img.height*sc)/2;draw();
-        $$("[data-crop-aspect]").forEach(b=>b.classList.toggle("active",b.dataset.cropAspect===a));
-      };
-      const setZoom=z=>{const cx=fw/2,cy=fh/2,rx=(cx-ox)/sc,ry=(cy-oy)/sc;sc=base*z;ox=cx-rx*sc;oy=cy-ry*sc;draw()};
       img.onerror=()=>{toast("Não foi possível abrir essa imagem.");finish(null)};
       img.onload=()=>{
-        setAspect("v");dlg.showModal();
+        sc=Math.max(fw/img.width,fh/img.height);
+        ox=(fw-img.width*sc)/2;oy=(fh-img.height*sc)/2;draw();
+        dlg.showModal();
         let drag=null;
         const ratio=()=>cv.width/cv.getBoundingClientRect().width;
         cv.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)},sig);
         cv.addEventListener("pointermove",e=>{if(!drag)return;const r=ratio();ox+=(e.clientX-drag.x)*r;oy+=(e.clientY-drag.y)*r;drag={x:e.clientX,y:e.clientY};draw()},sig);
         const up=()=>{drag=null};
         cv.addEventListener("pointerup",up,sig);cv.addEventListener("pointercancel",up,sig);
-        cv.addEventListener("wheel",e=>{e.preventDefault();zoom.value=String(Math.min(4,Math.max(1,Number(zoom.value)*(e.deltaY<0?1.08:0.93))));setZoom(Number(zoom.value))},{...sig,passive:false});
-        zoom.addEventListener("input",()=>setZoom(Number(zoom.value)),sig);
-        $$("[data-crop-aspect]").forEach(b=>b.addEventListener("click",()=>setAspect(b.dataset.cropAspect),sig));
         $("#crop-cancel").addEventListener("click",()=>finish(null),sig);
         dlg.addEventListener("close",()=>finish(null),sig);
         $("#crop-confirm").addEventListener("click",()=>{
-          const W=aspect==="v"?400:600,H=aspect==="v"?600:400,k=W/fw;
-          const o=document.createElement("canvas");o.width=W;o.height=H;
-          const c=o.getContext("2d");c.fillStyle="#111";c.fillRect(0,0,W,H);
-          c.drawImage(img,ox*k,oy*k,img.width*sc*k,img.height*sc*k);
+          const ox2=img.width*sc-fw,oy2=img.height*sc-fh;
+          const px=ox2>1?Math.round(-ox/ox2*100):50,py=oy2>1?Math.round(-oy/oy2*100):50;
+          const k=Math.min(1,1200/Math.max(img.width,img.height));
+          const o=document.createElement("canvas");o.width=Math.round(img.width*k);o.height=Math.round(img.height*k);
+          const c=o.getContext("2d");c.fillStyle="#111";c.fillRect(0,0,o.width,o.height);c.drawImage(img,0,0,o.width,o.height);
           let q=0.82,out=o.toDataURL("image/jpeg",q);
-          while(out.length>140000&&q>0.5){q-=0.08;out=o.toDataURL("image/jpeg",q)}
-          finish(out);
+          while(out.length>340000&&q>0.45){q-=0.07;out=o.toDataURL("image/jpeg",q)}
+          finish({data:out,pos:`${px}% ${py}%`});
         },sig);
       };
       img.src=url;
     });
   }
+  const posStyle=item=>item&&item.posterPos&&/^\d{1,3}% \d{1,3}%$/.test(item.posterPos)?` style="object-position:${item.posterPos}"`:"";
   function buyCatsHtml(name,sel){
     return Object.entries(BUY_CATS).map(([k,l])=>`<label class="buy-cat"><input type="radio" name="${name}" value="${k}" ${k===sel?"checked":""}><span>${l}</span></label>`).join("");
   }
@@ -279,13 +276,13 @@
         <img class="cover-preview" alt="Prévia da capa" ${prev?`src="${escapeHtml(prev)}"`:"hidden"}>
         <button type="button" class="secondary-button" data-cover-remove ${custom?"":"hidden"}>Remover foto</button>
       </div>
-      <small class="field-hint">Escolha uma foto ou print: você recorta, o app compacta e guarda na pasta covers/ do seu repositório. Tem prioridade sobre a URL acima.</small>
+      <small class="field-hint">Escolha uma foto ou print: você escolhe o enquadramento do card, o app compacta e guarda na pasta covers/ do seu repositório. Tem prioridade sobre a URL acima.</small>
     </div>`;
   }
   function resetCoverPicker(holder){
     if(!holder)return;
-    holder.dataset.cover="";holder.dataset.keep="";
-    const p=holder.querySelector(".cover-preview");if(p){p.hidden=true;p.removeAttribute("src")}
+    holder.dataset.cover="";holder.dataset.pos="";holder.dataset.keep="";
+    const p=holder.querySelector(".cover-preview");if(p){p.hidden=true;p.removeAttribute("src");p.style.objectPosition=""}
     const r=holder.querySelector("[data-cover-remove]");if(r)r.hidden=true;
   }
 
@@ -654,12 +651,12 @@
 
   function card(item){
     const cardPoster=posterSrc(item.poster);
-    const poster=cardPoster?`<img class="poster" src="${escapeHtml(cardPoster)}" alt="Pôster de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="poster-placeholder">${escapeHtml(item.title.slice(0,1).toUpperCase())}</div>`;
+    const poster=cardPoster?`<img class="poster"${posStyle(item)} src="${escapeHtml(cardPoster)}" alt="Pôster de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="poster-placeholder">${escapeHtml(item.title.slice(0,1).toUpperCase())}</div>`;
     const kindBadge=activeView==="watched"?` · ${kindLabel(item.kind)}`:"";
     const noteIndicator=item.notes?`<span class="note-dot" title="${escapeHtml(item.notes)}">✎</span>`:"";
     const scoreLabel=(item.kind==="book"||item.kind==="game")?"Aval.":"IMDb";
     if(item.kind==="buy"){
-      const bp=cardPoster?`<img class="poster" src="${escapeHtml(cardPoster)}" alt="Foto de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="poster-placeholder">${escapeHtml(item.title.slice(0,1).toUpperCase())}</div>`;
+      const bp=cardPoster?`<img class="poster"${posStyle(item)} src="${escapeHtml(cardPoster)}" alt="Foto de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="poster-placeholder">${escapeHtml(item.title.slice(0,1).toUpperCase())}</div>`;
       return `<article class="media-card ${item.watched?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${bp}<span class="imdb-badge price-badge">${item.price!=null&&item.price!==""?money(item.price):"Sem preço"}</span>${item.watched?'<span class="watched-ribbon">✓ COMPRADO</span>':""}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button></div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${BUY_CATS[buyCat(item.category)]} · ${fmtDate(item.createdAt)}${noteIndicator}</div></article>`;
     }
     const doneRibbon=item.watched?`<span class="watched-ribbon">${item.kind==="book"?"✓ LIDO":item.kind==="game"?"✓ JOGADO":"✓ ASSISTIDO"}</span>`:"";
@@ -808,6 +805,7 @@
       platforms:normalizePlatforms(item.platforms??item.platform),
       platform:normalizePlatforms(item.platforms??item.platform)[0]||"",
       platformsAvail:Array.isArray(item.platformsAvail)?item.platformsAvail:[],
+      posterPos:item.posterPos||"",
       price:item.price??null,
       category:item.kind==="buy"?buyCat(item.category):"",
       watched:false,
@@ -1106,7 +1104,7 @@
   function renderDetail(item, {editing=false, refreshing=false}={}){
     const detailSrc=posterSrc(item.poster);
     const poster=detailSrc
-      ? `<button type="button" class="detail-poster-btn" data-zoom-poster="${escapeHtml(detailSrc)}" data-zoom-title="${escapeHtml(item.title)}" title="Ampliar capa" aria-label="Ver capa de ${escapeHtml(item.title)} em tela cheia"><img class="detail-poster" src="${escapeHtml(detailSrc)}" alt="Pôster de ${escapeHtml(item.title)}"><span class="poster-zoom-badge" aria-hidden="true">⤢</span></button>`
+      ? `<button type="button" class="detail-poster-btn" data-zoom-poster="${escapeHtml(detailSrc)}" data-zoom-title="${escapeHtml(item.title)}" title="Ampliar capa" aria-label="Ver capa de ${escapeHtml(item.title)} em tela cheia"><img class="detail-poster"${posStyle(item)} src="${escapeHtml(detailSrc)}" alt="Pôster de ${escapeHtml(item.title)}"><span class="poster-zoom-badge" aria-hidden="true">⤢</span></button>`
       : `<div class="detail-poster poster-placeholder">${escapeHtml(item.title[0]||"?")}</div>`;
     const current=item.myRating||0;
     const clearBtn=current>0?`<button type="button" class="clear-stars-btn" data-detail-rate="0" data-id="${item.id}" title="Zerar estrelas" aria-label="Zerar estrelas">✕ Zerar</button>`:"";
@@ -2574,7 +2572,7 @@
       const name=$("#buy-name").value.trim();
       if(!name){$("#add-error").textContent="Informe o nome do produto.";return}
       const cat=buyCat($('input[name="buy-cat"]:checked')?.value);
-      if(addItem({kind:"buy",title:name,price:parsePrice($("#buy-price").value),category:cat,genres:[BUY_CATS[cat]],poster:$("#buy-cover-picker").dataset.cover||$("#buy-poster").value.trim(),notes:$("#buy-notes").value.trim()},{keepDialog:true})){
+      if(addItem({kind:"buy",title:name,price:parsePrice($("#buy-price").value),category:cat,genres:[BUY_CATS[cat]],poster:$("#buy-cover-picker").dataset.cover||$("#buy-poster").value.trim(),posterPos:$("#buy-cover-picker").dataset.cover?$("#buy-cover-picker").dataset.pos:"",notes:$("#buy-notes").value.trim()},{keepDialog:true})){
         closeSearchPage();
         $("#buy-form").reset();resetCoverPicker($("#buy-cover-picker"));
         setTimeout(uploadPendingCovers,100);
@@ -2591,6 +2589,7 @@
         imdb:Number($("#manual-imdb").value)||null,
         imdbSource:$("#manual-imdb").value.trim()?"manual":"",
         poster:$("#manual-cover-picker")?.dataset.cover||$("#manual-poster").value.trim(),
+        posterPos:$("#manual-cover-picker")?.dataset.cover?$("#manual-cover-picker").dataset.pos:"",
         notes:$("#manual-notes")?.value.trim()||"",
         platforms:$("#manual-kind").value==="game"?normalizePlatforms($$('input[name="manual-platform"]:checked').map(x=>x.value)):[]
       },{keepDialog:true})){
@@ -2758,7 +2757,7 @@
         const posterB=coverB||$("#edit-poster").value.trim()||(holderB?.dataset.keep==="1"?item.poster:"");
         const oldB=item.poster;
         const cat=buyCat($('input[name="edit-cat"]:checked')?.value);
-        updateItem(id,{title:$("#edit-title").value.trim()||item.title,price:parsePrice($("#edit-price").value),category:cat,genres:[BUY_CATS[cat]],poster:posterB,notes:$("#edit-notes").value.trim()});
+        updateItem(id,{title:$("#edit-title").value.trim()||item.title,price:parsePrice($("#edit-price").value),category:cat,genres:[BUY_CATS[cat]],poster:posterB,posterPos:coverB?holderB.dataset.pos:(!$("#edit-poster").value.trim()&&holderB?.dataset.keep==="1"?(item.posterPos||""):""),notes:$("#edit-notes").value.trim()});
         toast("Item atualizado.");
         if(isCustomCover(oldB)&&oldB!==posterB)deleteCoverFile(oldB);
         if(coverB)setTimeout(uploadPendingCovers,100);
@@ -2785,6 +2784,7 @@
         imdb,
         imdbSource:imdbVal!==""?(item.imdbSource||"manual"):"",
         poster,
+        posterPos:coverData?holder.dataset.pos:(!$("#edit-poster").value.trim()&&keepCustom?(item.posterPos||""):""),
         notes
       });
       toast("Título atualizado.");
@@ -2804,8 +2804,8 @@
       if(!holder||!file||!/^image\//.test(file.type||""))return;
       const out=await openCropper(file);
       if(!out)return;
-      holder.dataset.cover=out;holder.dataset.keep="";
-      const p=holder.querySelector(".cover-preview");p.src=out;p.hidden=false;
+      holder.dataset.cover=out.data;holder.dataset.pos=out.pos;holder.dataset.keep="";
+      const p=holder.querySelector(".cover-preview");p.src=out.data;p.style.objectPosition=out.pos;p.hidden=false;
       holder.querySelector("[data-cover-remove]").hidden=false;
     }
     document.addEventListener("change",e=>{
