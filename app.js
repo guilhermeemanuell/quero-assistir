@@ -26,7 +26,7 @@
   // Se ficar vazio, o app consulta o Google Books diretamente (sujeito a limite de requisições).
   const BOOKS_PROXY = "";
 
-  let activeView = "movie"; // "movie" | "tv" | "watched" | "book" | "game"
+  let activeView = "movie"; // "movie" | "tv" | "watched" | "book" | "game" | "buy"
   let searchMode = "screen"; // "screen" (filmes/séries) | "book" (somente livros) | "game" (jogos)
   let activeQuickFilter = null;
   let selectedSearch = new Map();
@@ -264,6 +264,9 @@
       img.src=url;
     });
   }
+  function buyCatsHtml(name,sel){
+    return Object.entries(BUY_CATS).map(([k,l])=>`<label class="buy-cat"><input type="radio" name="${name}" value="${k}" ${k===sel?"checked":""}><span>${l}</span></label>`).join("");
+  }
   function coverPickerHtml(item){
     const custom=item&&isCustomCover(item.poster);
     const prev=custom?posterSrc(item.poster):"";
@@ -271,6 +274,8 @@
       <div class="cover-picker-row">
         <button type="button" class="secondary-button" data-cover-pick>📷 Escolher imagem</button>
         <input type="file" class="cover-file" accept="image/*" hidden>
+        <button type="button" class="secondary-button cover-cam" data-cover-camera>📸 Tirar foto</button>
+        <input type="file" class="cover-file" accept="image/*" capture="environment" hidden>
         <img class="cover-preview" alt="Prévia da capa" ${prev?`src="${escapeHtml(prev)}"`:"hidden"}>
         <button type="button" class="secondary-button" data-cover-remove ${custom?"":"hidden"}>Remover foto</button>
       </div>
@@ -284,12 +289,23 @@
     const r=holder.querySelector("[data-cover-remove]");if(r)r.hidden=true;
   }
 
+  const BUY_CATS={eletronico:"Eletrônico",vestuario:"Vestuário"};
+  const buyCat=v=>BUY_CATS[v]?v:"eletronico";
+  function parsePrice(v){
+    let t=String(v??"").replace(/[^\d.,]/g,"");
+    if(!t)return null;
+    if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");
+    const n=Number(t);
+    return Number.isFinite(n)&&n>=0?Math.round(n*100)/100:null;
+  }
+  const money=n=>"R$ "+Number(n||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const fmtDate=iso=>{const d=new Date(iso);return isNaN(d)?"":d.toLocaleDateString("pt-BR")};
   function kindLabel(kind){
-    return kind==="game"?"Jogo":kind==="book"?"Livro":kind==="tv"?"Série":"Filme";
+    return kind==="buy"?"Compra":kind==="game"?"Jogo":kind==="book"?"Livro":kind==="tv"?"Série":"Filme";
   }
 
   function kindEyebrow(kind){
-    return kind==="game"?"JOGO":kind==="book"?"LIVRO":kind==="tv"?"SÉRIE":"FILME";
+    return kind==="buy"?"COMPRAR":kind==="game"?"JOGO":kind==="book"?"LIVRO":kind==="tv"?"SÉRIE":"FILME";
   }
 
   // ===== Jogos: plataformas, ícones e dados =====
@@ -436,7 +452,7 @@
   }
 
   function hasValidProviderLogos(item){
-    if(item.kind==="book"||item.kind==="game")return true;
+    if(item.kind==="book"||item.kind==="game"||item.kind==="buy")return true;
     if(!Array.isArray(item.providers))return false;
     if(item.providers.length===0)return Boolean(item.metaCheckedAt);
     return item.providers.every(p=>typeof p==="object" && p!==null && Boolean(p.logo));
@@ -446,6 +462,7 @@
     if(activeView==="watched")return data.items.filter(x=>x.watched && (x.kind==="movie"||x.kind==="tv"));
     if(activeView==="book")return data.items.filter(x=>x.kind==="book");
     if(activeView==="game")return data.items.filter(x=>x.kind==="game");
+    if(activeView==="buy")return data.items.filter(x=>x.kind==="buy");
     return data.items.filter(x=>!x.watched && x.kind===activeView);
   }
 
@@ -514,14 +531,15 @@
     }
 
     list.sort((a,b)=>{
-      if((activeView==="book"||activeView==="game") && Boolean(a.watched)!==Boolean(b.watched)){
+      if((activeView==="book"||activeView==="game"||activeView==="buy") && Boolean(a.watched)!==Boolean(b.watched)){
         return Number(Boolean(a.watched)) - Number(Boolean(b.watched));
       }
       return sort==="title"?a.title.localeCompare(b.title,"pt-BR")
         :sort==="imdb"?(Number(b.imdb)||0)-(Number(a.imdb)||0)
         :sort==="myRating"?(b.myRating||0)-(a.myRating||0)
         :sort==="year"?(b.year||0)-(a.year||0)
-        :(activeView==="watched"||(activeView==="game"&&a.watched&&b.watched))?watchedTime(b)-watchedTime(a)
+        :sort==="price"?(Number(b.price)||0)-(Number(a.price)||0)
+        :(activeView==="watched"||((activeView==="game"||activeView==="buy")&&a.watched&&b.watched))?watchedTime(b)-watchedTime(a)
         :new Date(b.createdAt)-new Date(a.createdAt);
     });
     return list;
@@ -592,6 +610,12 @@
   }
 
   function renderGrid(list){
+    if(activeView==="buy"){
+      const todo=list.filter(x=>!x.watched),done=list.filter(x=>x.watched);
+      const sum=a=>a.reduce((t,x)=>t+(Number(x.price)||0),0);
+      const total=list.length?`<div class="buy-total"><span>A comprar: <b>${money(sum(todo))}</b> <small>(${todo.length} ${todo.length===1?"item":"itens"})</small></span>${done.length?`<span>Comprado: <b>${money(sum(done))}</b></span>`:""}</div>`:"";
+      return total+todo.map(card).join("")+done.map(card).join("");
+    }
     if(activeView==="game"){
       const todo=list.filter(x=>!x.watched),done=list.filter(x=>x.watched);
       const byYear=new Map();
@@ -634,6 +658,10 @@
     const kindBadge=activeView==="watched"?` · ${kindLabel(item.kind)}`:"";
     const noteIndicator=item.notes?`<span class="note-dot" title="${escapeHtml(item.notes)}">✎</span>`:"";
     const scoreLabel=(item.kind==="book"||item.kind==="game")?"Aval.":"IMDb";
+    if(item.kind==="buy"){
+      const bp=cardPoster?`<img class="poster" src="${escapeHtml(cardPoster)}" alt="Foto de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="poster-placeholder">${escapeHtml(item.title.slice(0,1).toUpperCase())}</div>`;
+      return `<article class="media-card ${item.watched?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${bp}<span class="imdb-badge price-badge">${item.price!=null&&item.price!==""?money(item.price):"Sem preço"}</span>${item.watched?'<span class="watched-ribbon">✓ COMPRADO</span>':""}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button></div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${BUY_CATS[buyCat(item.category)]} · ${fmtDate(item.createdAt)}${noteIndicator}</div></article>`;
+    }
     const doneRibbon=item.watched?`<span class="watched-ribbon">${item.kind==="book"?"✓ LIDO":item.kind==="game"?"✓ JOGADO":"✓ ASSISTIDO"}</span>`:"";
     return `<article class="media-card ${item.watched && item.kind==="book"?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${poster}<span class="imdb-badge"><b>${scoreLabel}</b> ${item.imdb?Number(item.imdb).toFixed(1):"—"}</span>${doneRibbon}${epCardBadge(item)}${item.kind==="game"?platformBadges(item):""}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button></div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${item.year||"Ano não informado"}${kindBadge}${noteIndicator}</div>${stars(item)}</article>`;
   }
@@ -645,6 +673,7 @@
     const pendingSeries=data.items.filter(x=>!x.watched && x.kind==="tv").length;
     const totalBooks=data.items.filter(x=>x.kind==="book").length;
     const pendingGames=data.items.filter(x=>x.kind==="game" && !x.watched).length;
+    const pendingBuys=data.items.filter(x=>x.kind==="buy" && !x.watched).length;
     const watchedTotal=data.items.filter(x=>x.watched && (x.kind==="movie"||x.kind==="tv")).length;
 
     $("#collection-grid").innerHTML=renderGrid(list);
@@ -655,6 +684,8 @@
     $("#book-count").textContent=totalBooks;
     $("#game-count").textContent=pendingGames;
     $("#tab-game-count").textContent=pendingGames;
+    $("#buy-count").textContent=pendingBuys;
+    $("#tab-buy-count").textContent=pendingBuys;
     $("#tab-movie-count").textContent=pendingMovies;
     $("#tab-tv-count").textContent=pendingSeries;
     $("#tab-book-count").textContent=totalBooks;
@@ -662,12 +693,19 @@
     const isWatched=activeView==="watched";
     const isBook=activeView==="book";
     const isGame=activeView==="game";
-    $("#library-eyebrow").textContent=isWatched?"HISTÓRICO":isBook?"SUA ESTANTE":isGame?"SUA COLEÇÃO":"EXPLORE SUA LISTA";
-    $("#library-title").textContent=isWatched?"Já assisti":isBook?"Meus livros":isGame?"Meus jogos":"Minha biblioteca";
+    const isBuy=activeView==="buy";
+    $("#library-eyebrow").textContent=isWatched?"HISTÓRICO":isBook?"SUA ESTANTE":isGame?"SUA COLEÇÃO":isBuy?"LISTA DE COMPRAS":"EXPLORE SUA LISTA";
+    $("#library-title").textContent=isWatched?"Já assisti":isBook?"Meus livros":isGame?"Meus jogos":isBuy?"Para comprar":"Minha biblioteca";
+    const sortSel=$("#sort-select");
+    if(sortSel){
+      const po=sortSel.querySelector('option[value="price"]');
+      if(po)po.hidden=!isBuy;
+      if(!isBuy&&sortSel.value==="price")sortSel.value="added";
+    }
 
     const addBtn=$("#add-open");
     if(addBtn){
-      addBtn.innerHTML=isBook?'<span>＋</span> Adicionar livro':isGame?'<span>＋</span> Adicionar jogo':'<span>＋</span> Adicionar título';
+      addBtn.innerHTML=isBuy?'<span>＋</span> Adicionar':isBook?'<span>＋</span> Adicionar livro':isGame?'<span>＋</span> Adicionar jogo':'<span>＋</span> Adicionar título';
     }
 
     const randomBtn=$("#random-pick");
@@ -692,6 +730,11 @@
         $("#empty-title").textContent="Nenhum título assistido ainda";
         $("#empty-copy").textContent="Quando você marcar um filme ou série como assistido, ele aparecerá aqui.";
         $("#empty-add").hidden=true;
+      }else if(isBuy){
+        $("#empty-title").textContent="Nada na lista de compras";
+        $("#empty-copy").textContent="Anote o que você precisa comprar, com foto e preço. Os itens comprados vão para o final da lista.";
+        $("#empty-add").textContent="＋ Adicionar";
+        $("#empty-add").hidden=false;
       }else if(isGame){
         $("#empty-title").textContent="Seu próximo jogo começa aqui";
         $("#empty-copy").textContent="Busque e adicione os jogos que você quer jogar. Os que você já jogou ficam agrupados por ano.";
@@ -720,7 +763,7 @@
   }
 
   function pickRandomTitle(){
-    const pool=(activeView==="book"||activeView==="game")?getItems().filter(x=>!x.watched):getItems();
+    const pool=(activeView==="book"||activeView==="game"||activeView==="buy")?getItems().filter(x=>!x.watched):getItems();
     const list=pool.length?pool:getItems();
     if(!list.length){
       toast("Não há títulos disponíveis nesta visualização para sortear.");
@@ -733,7 +776,7 @@
 
   function isAlreadyAdded(item){return data.items.some(x=>x.kind===item.kind&&x.title.toLowerCase()===item.title.toLowerCase()&&String(x.year||"")===String(item.year||""))}
   function addItem(item,{keepDialog=false,silent=false}={}){
-    if(isAlreadyAdded(item)){if(!silent)toast("Esse título já está na sua lista.");return false}
+    if(item.kind!=="buy"&&isAlreadyAdded(item)){if(!silent)toast("Esse título já está na sua lista.");return false}
     const now=new Date().toISOString();
     data.items.push({
       id:uid(),
@@ -765,6 +808,8 @@
       platforms:normalizePlatforms(item.platforms??item.platform),
       platform:normalizePlatforms(item.platforms??item.platform)[0]||"",
       platformsAvail:Array.isArray(item.platformsAvail)?item.platformsAvail:[],
+      price:item.price??null,
+      category:item.kind==="buy"?buyCat(item.category):"",
       watched:false,
       myRating:0,
       createdAt:now,
@@ -772,7 +817,7 @@
     });
     saveLocal();
     if(!keepDialog){selectedSearch.clear()}
-    if(!silent)toast("Título adicionado à sua biblioteca.");
+    if(!silent)toast(item.kind==="buy"?"Item adicionado a Comprar.":"Título adicionado à sua biblioteca.");
     return true;
   }
 
@@ -1068,6 +1113,47 @@
     const trailerHref=getTrailerLink(item);
     const isBook=item.kind==="book";
     const isGame=item.kind==="game";
+    const isBuy=item.kind==="buy";
+
+    if(editing&&isBuy){
+      $("#detail-content").innerHTML=`
+        <div class="detail-edit-header"><p class="eyebrow">EDITAR ITEM</p><h2>${escapeHtml(item.title)}</h2></div>
+        <form id="inline-edit-form" class="inline-edit-form" data-edit-form="${item.id}">
+          <div class="form-grid">
+            <label class="field-label full">Nome do produto<input id="edit-title" required maxlength="140" value="${escapeHtml(item.title)}"></label>
+            <label class="field-label">Preço (R$)<input id="edit-price" inputmode="decimal" placeholder="0,00" value="${item.price!=null&&item.price!==""?String(item.price).replace(".",","):""}"></label>
+            <fieldset class="buy-cats"><legend>Categoria</legend>${buyCatsHtml("edit-cat",buyCat(item.category))}</fieldset>
+            <label class="field-label full">URL da foto<input id="edit-poster" type="url" placeholder="https://..." value="${escapeHtml(/^https?:/i.test(item.poster||"")?item.poster:"")}"></label>
+            ${coverPickerHtml(item)}
+            <label class="field-label full">Observações<input id="edit-notes" maxlength="240" value="${escapeHtml(item.notes||"")}"></label>
+          </div>
+          <div class="dialog-actions"><button type="button" class="secondary-button" data-cancel-edit="${item.id}">Cancelar</button><button type="submit" class="primary-button">Salvar alterações</button></div>
+        </form>`;
+      return;
+    }
+    if(isBuy){
+      $("#detail-content").innerHTML=`
+        <div class="detail-layout">
+          ${poster}
+          <div class="detail-info">
+            <p class="eyebrow">COMPRAR · ${item.watched?"COMPRADO":"A COMPRAR"}</p>
+            <h2>${escapeHtml(item.title)}</h2>
+            <p class="buy-price">${item.price!=null&&item.price!==""?money(item.price):"Sem preço"}</p>
+            <p class="detail-genres"><span>${BUY_CATS[buyCat(item.category)]}</span></p>
+            <p class="detail-runtime">Adicionado em ${fmtDate(item.createdAt)}${item.watched&&item.watchedAt?` · Comprado em ${fmtDate(item.watchedAt)}`:""}</p>
+          </div>
+        </div>
+        <section class="detail-notes">
+          <label class="field-label" for="detail-note-input">Observações</label>
+          <div class="note-row"><input id="detail-note-input" type="text" maxlength="240" value="${escapeHtml(item.notes||"")}" data-note-id="${item.id}"><button type="button" class="secondary-button note-save-btn" data-save-note="${item.id}">Salvar</button></div>
+        </section>
+        <div class="detail-actions">
+          <button type="button" class="secondary-button" data-toggle-watched="${item.id}">${item.watched?"↶ Marcar como não comprado":"✓ Marcar como comprado"}</button>
+          <button type="button" class="secondary-button" data-edit="${item.id}">Editar</button>
+          <button type="button" class="secondary-button danger-button" data-delete="${item.id}">Excluir</button>
+        </div>`;
+      return;
+    }
 
     if(editing){
       $("#detail-content").innerHTML=`
@@ -1438,7 +1524,9 @@
     if(!$("#detail-dialog").open)$("#detail-dialog").showModal();
     if(item.kind==="movie"||item.kind==="tv"){if(!item.runtime && !item.runtimeCheckedAt)ensureRuntimes([item])}
     if(item.kind==="tv" && item.tmdbId && !seasonList(item).length){ensureTvSeasons(item).then(ok=>{if(ok){saveLocal();rerenderDetailIf(id)}})}
-    if(item.kind==="game"){
+    if(item.kind==="buy"){
+      return;
+    }else if(item.kind==="game"){
       if(item.rawgId && !item.overviewCheckedAt)loadGameMetadata(item);
     }else if(item.kind!=="book" && ((!item.overview && !item.overviewCheckedAt) || !item.metaCheckedAt || !hasValidProviderLogos(item))){
       loadItemMetadata(item);
@@ -1924,6 +2012,24 @@
   }
 
   function openAdd(){
+    const buyMode=activeView==="buy";
+    $("#buy-form").hidden=!buyMode;
+    $(".search-page-controls").hidden=buyMode;
+    $("#search-results").hidden=buyMode;
+    $("#manual-section").hidden=buyMode;
+    $("#search-page-hint").hidden=buyMode;
+    if(buyMode){
+      $("#search-page-eyebrow").textContent="ADICIONAR A COMPRAR";
+      $("#search-page-title").textContent="Novo item";
+      $("#add-error").textContent="";
+      $("#buy-date").textContent=new Date().toLocaleDateString("pt-BR");
+      $("#buy-form").reset();resetCoverPicker($("#buy-cover-picker"));
+      selectedSearch.clear();$("#selection-bar").hidden=true;
+      document.body.classList.add("search-page-active");
+      $("#search-page").hidden=false;$("#library-section").hidden=true;$(".stats").hidden=true;
+      $("#buy-name").focus();
+      return;
+    }
     searchMode = activeView==="book" ? "book" : activeView==="game" ? "game" : "screen";
     selectedSearch.clear();
     $("#add-error").textContent="";
@@ -2358,7 +2464,7 @@
   function setupSwipeSlider(){
     const area=$("#collection-grid");
     const emptyArea=$("#empty-state");
-    const views=["movie","tv","watched","book","game"];
+    const views=["movie","tv","watched","book","game","buy"];
     let startX=0, startY=0, tracking=false;
 
     const onStart=(e)=>{
@@ -2463,6 +2569,17 @@
     $("#search-results").addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-search-open]")){e.preventDefault();openSearchDetail(Number(e.target.dataset.searchOpen))}});
     $("#add-selected").onclick=addSelectedResults;
 
+    $("#buy-form").addEventListener("submit",e=>{
+      e.preventDefault();
+      const name=$("#buy-name").value.trim();
+      if(!name){$("#add-error").textContent="Informe o nome do produto.";return}
+      const cat=buyCat($('input[name="buy-cat"]:checked')?.value);
+      if(addItem({kind:"buy",title:name,price:parsePrice($("#buy-price").value),category:cat,genres:[BUY_CATS[cat]],poster:$("#buy-cover-picker").dataset.cover||$("#buy-poster").value.trim(),notes:$("#buy-notes").value.trim()},{keepDialog:true})){
+        closeSearchPage();
+        $("#buy-form").reset();resetCoverPicker($("#buy-cover-picker"));
+        setTimeout(uploadPendingCovers,100);
+      }
+    });
     $("#manual-form").addEventListener("submit",e=>{
       e.preventDefault();
       const title=$("#manual-title").value.trim();
@@ -2551,7 +2668,9 @@
         if(item){
           const nextWatched=!item.watched;
           updateItem(item.id,{watched:nextWatched,watchedAt:nextWatched?new Date().toISOString():null,completedByEpisodes:false});
-          if(item.kind==="game"){
+          if(item.kind==="buy"){
+            toast(nextWatched?"Marcado como comprado — foi para o final da lista.":"Voltou para a lista de compras.");
+          }else if(item.kind==="game"){
             toast(nextWatched?`Jogo movido para ${new Date().getFullYear()} (jogados).`:"Jogo voltou para Quero jogar.");
           }else if(item.kind==="book"){
             toast(nextWatched?"Livro marcado como lido.":"Livro marcado como não lido.");
@@ -2633,6 +2752,18 @@
       const id=form.dataset.editForm;
       const item=data.items.find(x=>x.id===id);
       if(!item)return;
+      if(item.kind==="buy"){
+        const holderB=$("#edit-cover-picker");
+        const coverB=holderB?.dataset.cover||"";
+        const posterB=coverB||$("#edit-poster").value.trim()||(holderB?.dataset.keep==="1"?item.poster:"");
+        const oldB=item.poster;
+        const cat=buyCat($('input[name="edit-cat"]:checked')?.value);
+        updateItem(id,{title:$("#edit-title").value.trim()||item.title,price:parsePrice($("#edit-price").value),category:cat,genres:[BUY_CATS[cat]],poster:posterB,notes:$("#edit-notes").value.trim()});
+        toast("Item atualizado.");
+        if(isCustomCover(oldB)&&oldB!==posterB)deleteCoverFile(oldB);
+        if(coverB)setTimeout(uploadPendingCovers,100);
+        return;
+      }
       const title=$("#edit-title").value.trim()||item.title;
       const kind=$("#edit-kind").value||item.kind;
       const year=Number($("#edit-year").value)||null;
@@ -2663,7 +2794,9 @@
 
     document.addEventListener("click",e=>{
       const pick=e.target.closest("[data-cover-pick]");
-      if(pick){pick.closest(".cover-picker").querySelector(".cover-file").click();return}
+      if(pick){pick.closest(".cover-picker").querySelector(".cover-file:not([capture])").click();return}
+      const cam=e.target.closest("[data-cover-camera]");
+      if(cam){cam.closest(".cover-picker").querySelector(".cover-file[capture]").click();return}
       const rm=e.target.closest("[data-cover-remove]");
       if(rm){resetCoverPicker(rm.closest(".cover-picker"))}
     });
@@ -2708,6 +2841,7 @@
       handleCoverFile(holder,f);
     });
     $("#manual-form").addEventListener("reset",()=>resetCoverPicker($("#manual-cover-picker")));
+    $("#buy-form").addEventListener("reset",()=>resetCoverPicker($("#buy-cover-picker")));
     $("#save-settings").onclick=saveSettings;
     $("#save-api-keys").onclick=saveApiKeys;
     $("#test-sync").onclick=()=>{saveSettings();syncGitHub(true)};

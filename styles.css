@@ -254,7 +254,7 @@ html{scrollbar-gutter:stable}
 
 
 /* ===== Jogos ===== */
-.stats{grid-template-columns:repeat(5,1fr)}
+.stats{grid-template-columns:repeat(6,1fr)}
 .stat-icon.blue{background:#16284a;color:#6fb1ff}
 .plat-chip{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;flex:0 0 auto;box-shadow:0 1px 4px #0006}
 .plat-chip svg{width:16px;height:16px}
@@ -302,3 +302,21 @@ button.plat-opt:hover{border-color:#9b5cff88;color:var(--text)}
 .plat-badges{flex-wrap:wrap-reverse;max-width:calc(100% - 92px)}
 
 .cover-picker.drag-over{outline:2px dashed #9b5cff;outline-offset:6px;border-radius:12px;background:rgba(155,92,255,.08)}
+
+/* ===== Comprar ===== */
+.stat-icon.orange{background:#3a2412;color:#ffb066}
+.buy-form{max-width:640px}
+.buy-cats{border:0;padding:0;margin:0;min-width:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.buy-cats legend{padding:0;margin-bottom:8px;font-size:12px;font-weight:700;color:var(--muted)}
+.buy-cat{cursor:pointer}
+.buy-cat input{position:absolute;opacity:0;pointer-events:none}
+.buy-cat span{display:inline-block;padding:9px 18px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:13px;font-weight:700;color:var(--muted)}
+.buy-cat input:checked+span{border-color:#9b5cff;background:#2a203b;color:#fff}
+.buy-cat input:focus-visible+span{outline:2px solid #9b5cff;outline-offset:2px}
+.buy-date-box{min-height:44px;display:flex;align-items:center;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--muted);font-weight:600}
+.price-badge{font-weight:800;color:#fff}
+.buy-price{font-size:26px;font-weight:800;margin:4px 0}
+.buy-total{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 22px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);font-size:13px;color:var(--muted)}
+.buy-total b{color:var(--text);font-size:16px}
+@media (hover:hover) and (pointer:fine){.cover-cam{display:none}}
+.imdb-badge.price-badge{top:auto;bottom:10px;left:8px;font-size:11px}
