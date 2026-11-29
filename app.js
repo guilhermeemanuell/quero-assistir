@@ -6,7 +6,13 @@
   const CONFIG = "minhaColecao.config.v1";
   const SORT_KEY = "minhaColecao.sort.v1";
   const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
-  const emptyData = () => ({version:1,items:[],deleted:[],settings:{apiKeys:{tmdbKey:"",omdbKey:"",gbooksKey:"",rawgKey:""},updatedAt:null},updatedAt:new Date().toISOString()});
+  // Nota pessoal: 0–10 em passos de 0,5 (ratingScale 10). Dados antigos usavam 0–5 estrelas.
+  function migrateRatings(obj){
+    if(!obj||obj.ratingScale===10)return obj;
+    return {...obj,ratingScale:10,items:(obj.items||[]).map(it=>it&&it.myRating?{...it,myRating:Math.min(10,Math.round(Number(it.myRating)*2))}:it)};
+  }
+  const fmtRating=n=>String(Number(n)).replace(".",",");
+  const emptyData = () => ({version:1,ratingScale:10,items:[],deleted:[],settings:{apiKeys:{tmdbKey:"",omdbKey:"",gbooksKey:"",rawgKey:""},updatedAt:null},updatedAt:new Date().toISOString()});
 
   const FALLBACK_LOGOS = {
     "amazon prime video": "https://image.tmdb.org/t/p/w92/pvske1MyAoymrs5bguRfVqYiM9a.jpg",
@@ -66,7 +72,8 @@
       };
       loaded.deleted = pruneDeleted(loaded.deleted);
       freezeWatchedAt(loaded.items);
-      return loaded;
+      loaded.ratingScale=stored.ratingScale;
+      return migrateRatings(loaded);
     }catch{
       return emptyData();
     }
@@ -666,8 +673,8 @@
   }
 
   function stars(item){
-    const current=item.myRating||0;
-    return `<div class="stars" aria-label="Minha avaliação: ${current} de 5">${[1,2,3,4,5].map(n=>`<button class="star ${n<=current?"filled":""}" data-rate="${n}" data-id="${item.id}" aria-label="${n===current?"Remover avaliação":`Avaliar com ${n} estrelas`}">★</button>`).join("")}<span class="stars-label">${current?`${current}/5`:"Sua nota"}</span></div>`;
+    const r=Number(item.myRating)||0;
+    return `<div class="my-rating ${r?"":"empty"}" aria-label="Minha nota: ${r?fmtRating(r)+" de 10":"sem nota"}"><span class="my-rating-badge">★ ${r?fmtRating(r):"—"}</span><small>${r?"Sua nota":"Sem nota"}</small></div>`;
   }
 
   function card(item){
@@ -1129,7 +1136,7 @@
       ? `<button type="button" class="detail-poster-btn" data-zoom-poster="${escapeHtml(detailSrc)}" data-zoom-title="${escapeHtml(item.title)}" title="Ampliar capa" aria-label="Ver capa de ${escapeHtml(item.title)} em tela cheia"><img class="detail-poster"${posStyle(item)} src="${escapeHtml(detailSrc)}" alt="Pôster de ${escapeHtml(item.title)}"><span class="poster-zoom-badge" aria-hidden="true">⤢</span></button>`
       : `<div class="detail-poster poster-placeholder">${escapeHtml(item.title[0]||"?")}</div>`;
     const current=item.myRating||0;
-    const clearBtn=current>0?`<button type="button" class="clear-stars-btn" data-detail-rate="0" data-id="${item.id}" title="Zerar estrelas" aria-label="Zerar estrelas">✕ Zerar</button>`:"";
+    const clearBtn=current>0?`<button type="button" class="clear-stars-btn" data-detail-rate="0" data-id="${item.id}" title="Remover nota" aria-label="Remover nota">✕ Zerar</button>`:"";
     const trailerHref=getTrailerLink(item);
     const isBook=item.kind==="book";
     const isGame=item.kind==="game";
@@ -1267,7 +1274,13 @@
           </div>
           ${runtimeLine(item)?`<p class="detail-runtime">${runtimeLine(item)}</p>`:""}
           <p>Minha avaliação</p>
-          <div class="detail-stars">${[1,2,3,4,5].map(n=>`<button type="button" class="star ${n<=current?"filled":""}" data-detail-rate="${n}" data-id="${item.id}" aria-label="${n===current?"Zerar estrelas":`${n} estrelas`}">★</button>`).join("")}${clearBtn}</div>
+          <div class="rating-control" data-rating-id="${item.id}">
+            <button type="button" class="rate-step" data-rate-step="-0.5" data-id="${item.id}" aria-label="Diminuir 0,5">−</button>
+            <div class="rate-value" id="rate-value">${current?`★ ${fmtRating(current)}<small>/10</small>`:"Sem nota"}</div>
+            <button type="button" class="rate-step" data-rate-step="0.5" data-id="${item.id}" aria-label="Aumentar 0,5">+</button>
+            <input type="range" class="rate-slider" id="rate-slider" min="0" max="10" step="0.5" value="${current}" data-id="${item.id}" aria-label="Minha nota de 0 a 10">
+            ${clearBtn}
+          </div>
         </div>
       </div>
       ${episodeSection(item)}
@@ -2249,6 +2262,7 @@
     return {data:JSON.parse(b64decode(j.content)),sha:j.sha};
   }
   function mergeData(local,remote){
+    local=migrateRatings(local);remote=migrateRatings(remote);
     const map=new Map();
     [...(remote.items||[]),...(local.items||[])].forEach(item=>{
       const old=map.get(item.id);
@@ -2275,6 +2289,7 @@
     else chosen=new Date(ls.updatedAt||0)>=new Date(rs.updatedAt||0)?ls:rs;
     return {
       version:1,
+      ratingScale:10,
       items:(()=>{const arr=[...map.values()];freezeWatchedAt(arr);return arr})(),
       deleted:pruneDeleted([...deleted.values()]),
       settings:{apiKeys:{tmdbKey:chosen?.apiKeys?.tmdbKey||"",omdbKey:chosen?.apiKeys?.omdbKey||"",gbooksKey:chosen?.apiKeys?.gbooksKey||"",rawgKey:chosen?.apiKeys?.rawgKey||""},updatedAt:chosen?.updatedAt||null},
@@ -2691,6 +2706,15 @@
         openPosterLightbox(zoomBtn.dataset.zoomPoster,zoomBtn.dataset.zoomTitle);
         return;
       }
+      const step=e.target.closest("[data-rate-step]");
+      if(step){
+        const item=data.items.find(x=>x.id===step.dataset.id);
+        if(item){
+          const next=Math.min(10,Math.max(0,Math.round(((Number(item.myRating)||0)+Number(step.dataset.rateStep))*2)/2));
+          updateItem(item.id,{myRating:next});
+        }
+        return;
+      }
       const rate=e.target.closest("[data-detail-rate]");
       if(rate){
         const item=data.items.find(x=>x.id===rate.dataset.id);
@@ -2848,6 +2872,18 @@
       const p=holder.querySelector(".cover-preview");p.src=out.data;p.style.objectPosition=out.pos;p.hidden=false;
       holder.querySelector("[data-cover-remove]").hidden=false;
     }
+    document.addEventListener("input",e=>{
+      const sl=e.target.closest?.("#rate-slider");
+      if(!sl)return;
+      const v=Number(sl.value);
+      $("#rate-value").innerHTML=v?`★ ${fmtRating(v)}<small>/10</small>`:"Sem nota";
+    });
+    document.addEventListener("change",e=>{
+      const sl=e.target.closest?.("#rate-slider");
+      if(!sl)return;
+      const item=data.items.find(x=>x.id===sl.dataset.id);
+      if(item)updateItem(item.id,{myRating:Number(sl.value)});
+    });
     document.addEventListener("change",e=>{
       const fin=e.target.closest?.("#game-finished");
       if(!fin)return;
