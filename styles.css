@@ -327,3 +327,9 @@ button.plat-opt:hover{border-color:#9b5cff88;color:var(--text)}
 .buy-newcat-wrap{flex:1 1 100%}
 .buy-newcat-wrap[hidden]{display:none}
 .buy-newcat-wrap input{width:100%}
+
+/* Adicionar: título à esquerda, Cancelar à direita (onde ficava "+ Adicionar") */
+.search-page-heading{flex-direction:row!important;justify-content:space-between;align-items:flex-start}
+.search-page-heading #search-back{flex:0 0 auto;white-space:nowrap}
+/* Celular: ao adicionar, esconde categorias e biblioteca (o atributo hidden era anulado pelo display do layout) */
+@media(max-width:800px){body.search-page-active .stats,body.search-page-active .library-section{display:none!important}}

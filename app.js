@@ -766,6 +766,7 @@
     $("#search-input").value="";
     activeQuickFilter=null;
     activeView=filter;
+    if(!$("#search-page").hidden){closeSearchPage();return}
     render();
     // sem scrollIntoView: a página não deve "pular" ao trocar de categoria
   }
@@ -1560,6 +1561,15 @@
     data.items.splice(index,1);
     lastDeleted={item:removedItem,index};
     saveLocal();
+    // Depois que o aviso de "Desfazer" some, apaga a foto do repositório (se não foi restaurado)
+    if(isCustomCover(removedItem.poster)){
+      const ref=removedItem.poster;
+      setTimeout(()=>{
+        const stillDeleted=!data.items.some(x=>x.id===removedItem.id);
+        const inUse=data.items.some(x=>x.poster===ref);
+        if(stillDeleted&&!inUse)deleteCoverFile(ref);
+      },5200+600);
+    }
     $("#detail-dialog").close();
 
     toast(`"${removedItem.title}" excluído.`,{
@@ -2546,7 +2556,7 @@
       if(im)im.removeAttribute("src");
     });
 
-    $$(".tab").forEach(b=>b.onclick=()=>{activeView=b.dataset.kind;activeQuickFilter=null;render()});
+    $$(".tab").forEach(b=>b.onclick=()=>{activeView=b.dataset.kind;activeQuickFilter=null;if(!$("#search-page").hidden){closeSearchPage();return}render()});
     $$(".stat-action").forEach(b=>{b.onclick=()=>applyStatFilter(b.dataset.statFilter)});
     $("#search-input").oninput=render;
     $("#sort-select").onchange=()=>{
