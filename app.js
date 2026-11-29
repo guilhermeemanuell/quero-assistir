@@ -621,7 +621,9 @@
 
   // Dentro de cada ano, separa os jogos por plataforma (jogo com várias plataformas aparece em cada uma)
   function gameByPlatform(items){
-    const groups=PLATFORM_ORDER.map(k=>[k,items.filter(it=>itemPlatforms(it).includes(k))]).filter(([,a])=>a.length);
+    // Emulador tem prioridade: jogo com Emulador (+ outra plataforma) aparece só em Emulador
+    const only=(k,it)=>itemPlatforms(it).includes(k)&&(k==="emulador"||!itemPlatforms(it).includes("emulador"));
+    const groups=PLATFORM_ORDER.map(k=>[k,items.filter(it=>only(k,it))]).filter(([,a])=>a.length);
     const none=items.filter(it=>!itemPlatforms(it).length);
     if(none.length)groups.push(["",none]);
     return groups.map(([k,a])=>`<div class="plat-divider"><span class="plat-divider-name">${k?platformChip(k)+escapeHtml(PLATFORMS[k].label):"Sem plataforma"}</span><span class="plat-divider-count">${a.length}</span></div>${a.map(card).join("")}`).join("");
@@ -1222,7 +1224,12 @@
       ? `<section class="detail-synopsis"><h3>Sinopse</h3><p>${escapeHtml(item.overview)}</p>${item.overviewLanguage&&item.overviewLanguage!=="pt-BR"?'<small class="synopsis-note">Sinopse no idioma original disponível.</small>':""}</section>`
       : `<section class="detail-synopsis"><h3>Sinopse</h3><p class="synopsis-muted">${item.tmdbId?"Carregando sinopse…":"Sinopse não disponível para este cadastro."}</p></section>`;
 
-    const notesSection=`
+    const finishedSection=(item.kind==="game"&&item.watched)?(()=>{
+      const d=new Date(watchedTime(item));
+      const v=isNaN(d)?"":`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
+      return `<section class="finished-row"><label class="field-label" for="game-finished">Finalizado em (mês/ano)</label><input type="month" id="game-finished" data-finished-id="${item.id}" value="${v}" min="1980-01" max="${new Date().getFullYear()+1}-12" placeholder="AAAA-MM"></section>`;
+    })():"";
+  const notesSection=`
       <section class="detail-notes">
         <label class="field-label" for="detail-note-input">Notas pessoais / Quem indicou</label>
         <div class="note-row">
@@ -1265,6 +1272,7 @@
       </div>
       ${episodeSection(item)}
       ${synopsis}
+      ${finishedSection}
       ${notesSection}
       <div class="detail-actions">
         <button type="button" class="secondary-button" data-toggle-watched="${item.id}">${toggleLabel}</button>
@@ -2840,6 +2848,16 @@
       const p=holder.querySelector(".cover-preview");p.src=out.data;p.style.objectPosition=out.pos;p.hidden=false;
       holder.querySelector("[data-cover-remove]").hidden=false;
     }
+    document.addEventListener("change",e=>{
+      const fin=e.target.closest?.("#game-finished");
+      if(!fin)return;
+      const m=String(fin.value).trim().match(/^(\d{4})-(\d{2})$/)||String(fin.value).trim().match(/^(\d{1,2})\/(\d{4})$/)&&String(fin.value).trim().replace(/^(\d{1,2})\/(\d{4})$/,(_,a,b)=>`${b}-${a.padStart(2,"0")}`).match(/^(\d{4})-(\d{2})$/);
+      const it=data.items.find(x=>x.id===fin.dataset.finishedId);
+      if(!it)return;
+      if(!m||Number(m[2])<1||Number(m[2])>12){toast("Informe o mês e o ano da finalização.");return}
+      updateItem(it.id,{watchedAt:new Date(Number(m[1]),Number(m[2])-1,15,12).toISOString()});
+      toast(`Finalizado em ${m[2]}/${m[1]}.`);
+    });
     document.addEventListener("change",e=>{
       const input=e.target.closest?.(".cover-file");
       if(!input||!input.files?.length)return;

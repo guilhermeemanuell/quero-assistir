@@ -339,3 +339,6 @@ button.plat-opt:hover{border-color:#9b5cff88;color:var(--text)}
 .plat-divider .plat-chip{position:static}
 .plat-divider-count{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
 .plat-divider::after{content:"";flex:1;height:1px;background:var(--line)}
+
+.finished-row{margin:14px 0 4px}
+.finished-row input[type=month]{width:100%;max-width:240px;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;color-scheme:dark}
