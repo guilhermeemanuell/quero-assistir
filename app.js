@@ -39,6 +39,8 @@
   let toastTimer;
   let lastDeleted = null;
   let syncInProgress = false;
+  let syncQueued = false;   // alteração feita enquanto uma sincronização estava rodando
+  let localRev = 0;         // contador de alterações locais (detecta edição durante a sincronização)
   let syncTimer;
   let searchBatchId = 0;
 
@@ -82,6 +84,7 @@
   function saveLocal(){
     data.deleted = pruneDeleted(data.deleted);
     data.updatedAt = new Date().toISOString();
+    localRev++;
     localStorage.setItem(STORAGE,JSON.stringify(data));
     render();
     const c=getConfig();
@@ -734,7 +737,10 @@
     }
 
     const randomBtn=$("#random-pick");
-    if(randomBtn)randomBtn.disabled=list.length===0;
+    if(randomBtn){
+      randomBtn.disabled=list.length===0;
+      randomBtn.style.display=(activeView==="movie"||activeView==="tv")?"":"none";
+    }
 
     $$(".tab").forEach(b=>{
       const active=b.dataset.kind===activeView;
@@ -2334,7 +2340,7 @@
     throw lastError||new Error("Não foi possível atualizar data.json após várias tentativas.");
   }
   async function syncGitHub(testOnly=false){
-    if(syncInProgress){toast("Já existe uma sincronização em andamento.");return}
+    if(syncInProgress){syncQueued=true;return}
     syncInProgress=true;
     const c=getConfig();
     try{
@@ -2353,9 +2359,16 @@
       if((legacyKeys.tmdbKey||legacyKeys.omdbKey||legacyKeys.gbooksKey||legacyKeys.rawgKey)&&!data.settings?.updatedAt){
         data.settings={apiKeys:legacyKeys,updatedAt:new Date().toISOString()};
       }
+      const revAtMerge=localRev;
       const initialMerged=mergeData(data,initialRemote.data);
       const merged=await writeWithShaRetry(c,initialMerged);
-      data=merged;
+      // Se o usuário editou algo durante a sincronização, preserva essas edições (antes elas eram sobrescritas)
+      if(localRev!==revAtMerge){
+        data=mergeData(data,merged);
+        syncQueued=true;
+      }else{
+        data=merged;
+      }
       localStorage.setItem(STORAGE,JSON.stringify(data));
       const updatedConfig=getConfig();
       updatedConfig.tmdbKey=data.settings?.apiKeys?.tmdbKey||"";
@@ -2377,6 +2390,7 @@
       toast(e.message);
     }finally{
       syncInProgress=false;
+      if(syncQueued&&!testOnly){syncQueued=false;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncGitHub(false),800)}
     }
   }
   // ===== Backup no GitHub (repositório privado) =====
