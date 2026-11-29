@@ -288,3 +288,17 @@ button.plat-opt:hover{border-color:#9b5cff88;color:var(--text)}
 .crop-aspects .secondary-button.active{border-color:#9b5cff;background:#2a203b;color:#fff}
 .crop-zoom-label{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
 .crop-zoom-label input{flex:1;accent-color:var(--purple)}
+
+
+/* Plataformas: seleção múltipla */
+.plat-checks{border:0;padding:0;margin:0;min-width:0;grid-column:1/-1}
+.plat-checks[hidden]{display:none}
+.plat-checks legend{padding:0;margin-bottom:8px;font-size:12px;font-weight:700;color:var(--muted)}
+.plat-check-list{display:flex;flex-wrap:wrap;gap:8px}
+.plat-check{display:inline-flex;align-items:center;gap:7px;padding:5px 12px 5px 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
+.plat-check:has(input:checked){border-color:#9b5cff;background:#2a203b;color:#fff}
+.plat-check input{accent-color:var(--purple);margin:0}
+.plat-emulador{background:#0f9d8a}
+.plat-badges{flex-wrap:wrap-reverse;max-width:calc(100% - 92px)}
+
+.cover-picker.drag-over{outline:2px dashed #9b5cff;outline-offset:6px;border-radius:12px;background:rgba(155,92,255,.08)}

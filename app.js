@@ -269,7 +269,7 @@
     const prev=custom?posterSrc(item.poster):"";
     return `<div class="cover-picker full" id="${item?"edit":"manual"}-cover-picker" ${custom?'data-keep="1"':""}>
       <div class="cover-picker-row">
-        <button type="button" class="secondary-button" data-cover-pick>📷 Foto da galeria</button>
+        <button type="button" class="secondary-button" data-cover-pick>📷 Escolher imagem</button>
         <input type="file" class="cover-file" accept="image/*" hidden>
         <img class="cover-preview" alt="Prévia da capa" ${prev?`src="${escapeHtml(prev)}"`:"hidden"}>
         <button type="button" class="secondary-button" data-cover-remove ${custom?"":"hidden"}>Remover foto</button>
@@ -293,22 +293,33 @@
   }
 
   // ===== Jogos: plataformas, ícones e dados =====
-  const PLATFORM_ORDER=["nintendo","playstation","xbox","pc","mesa"];
+  const PLATFORM_ORDER=["nintendo","playstation","xbox","pc","emulador","mesa"];
   const PLATFORMS={
     nintendo:{label:"Nintendo",svg:'<rect x="3" y="4" width="7" height="16" rx="3.5" fill="#fff"/><rect x="14" y="4" width="7" height="16" rx="3.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="6.5" cy="9" r="1.4" fill="#e60012"/><circle cx="17.5" cy="15" r="1.4" fill="#fff"/>'},
     playstation:{label:"PlayStation",svg:'<path d="M12 3.2l2.5 4.1H9.5z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><circle cx="19.6" cy="12" r="2.2" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M9.9 17.4l4.2 4.2M14.1 17.4l-4.2 4.2" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><rect x="2.3" y="9.8" width="4.4" height="4.4" rx=".6" fill="none" stroke="#fff" stroke-width="1.6"/>'},
     xbox:{label:"Xbox",svg:'<circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" stroke-width="2"/><path d="M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'},
     pc:{label:"PC",svg:'<rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="#fff" stroke-width="2"/><path d="M8.5 20h7M12 16v4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'},
-    mesa:{label:"Mesa (tabuleiro)",svg:'<rect x="4" y="4" width="16" height="16" rx="3.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="8.6" cy="8.6" r="1.3" fill="#fff"/><circle cx="15.4" cy="8.6" r="1.3" fill="#fff"/><circle cx="12" cy="12" r="1.3" fill="#fff"/><circle cx="8.6" cy="15.4" r="1.3" fill="#fff"/><circle cx="15.4" cy="15.4" r="1.3" fill="#fff"/>'}
+    emulador:{label:"Emulador",svg:'<rect x="2.5" y="7" width="19" height="10" rx="3" fill="none" stroke="#fff" stroke-width="2"/><path d="M7 9.6v4.8M4.6 12h4.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="15.6" cy="11" r="1.1" fill="#fff"/><circle cx="18.2" cy="13.4" r="1.1" fill="#fff"/>'},
+    mesa:{label:"Mesa",svg:'<rect x="4" y="4" width="16" height="16" rx="3.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="8.6" cy="8.6" r="1.3" fill="#fff"/><circle cx="15.4" cy="8.6" r="1.3" fill="#fff"/><circle cx="12" cy="12" r="1.3" fill="#fff"/><circle cx="8.6" cy="15.4" r="1.3" fill="#fff"/><circle cx="15.4" cy="15.4" r="1.3" fill="#fff"/>'}
   };
   const platformKey=v=>PLATFORM_ORDER.includes(v)?v:"";
+  // Um jogo pode ter várias plataformas. Aceita o formato antigo (texto) e o novo (lista).
+  function normalizePlatforms(v){
+    const arr=Array.isArray(v)?v:(v?[v]:[]);
+    return PLATFORM_ORDER.filter(k=>arr.includes(k));
+  }
+  const itemPlatforms=item=>normalizePlatforms(Array.isArray(item.platforms)?item.platforms:item.platform);
+  function platformChecksHtml(name,selected){
+    return PLATFORM_ORDER.map(k=>`<label class="plat-check"><input type="checkbox" name="${name}" value="${k}" ${selected.includes(k)?"checked":""}>${platformChip(k)}<span>${PLATFORMS[k].label}</span></label>`).join("");
+  }
   function platformChip(key){
     const p=PLATFORMS[key];if(!p)return "";
     return `<span class="plat-chip plat-${key}" title="${p.label}" role="img" aria-label="${p.label}"><svg viewBox="0 0 24 24" aria-hidden="true">${p.svg}</svg></span>`;
   }
   // No cartão: mostra a plataforma escolhida; se ainda não escolheu, as disponíveis (até 3)
   function platformBadges(item){
-    const list=item.platform?[item.platform]:(Array.isArray(item.platformsAvail)?item.platformsAvail.slice(0,3):[]);
+    const chosen=itemPlatforms(item);
+    const list=chosen.length?chosen:(Array.isArray(item.platformsAvail)?item.platformsAvail.slice(0,3):[]);
     const html=list.map(platformChip).join("");
     return html?`<span class="plat-badges">${html}</span>`:"";
   }
@@ -327,7 +338,7 @@
       imdbCheckedAt:new Date().toISOString(),imdbSource:meta>0?"Metacritic":(rating>0?"RAWG":""),
       tmdbId:null,bookId:"",openLibKey:"",rawgId:g.id||null,overview:"",overviewLanguage:"",providers:[],
       genres:(g.genres||[]).map(x=>GAME_GENRES_PT[x.name]||x.name),trailerUrl:"",studio:"",
-      platform:avail.length===1?avail[0]:"",platformsAvail:avail,metaCheckedAt:null
+      platform:avail.length===1?avail[0]:"",platforms:avail.length===1?[avail[0]]:[],platformsAvail:avail,metaCheckedAt:null
     };
   }
   async function searchGames(query){
@@ -570,7 +581,7 @@
     const genres=new Map(),plats=new Map();
     for(const it of items){
       for(const g of (Array.isArray(it.genres)?it.genres:[])){const n=String(g||"").trim();if(n)genres.set(n,(genres.get(n)||0)+1)}
-      const p=platformKey(it.platform);if(p)plats.set(p,(plats.get(p)||0)+1);
+      for(const p of itemPlatforms(it))plats.set(p,(plats.get(p)||0)+1);
     }
     const topG=[...genres.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"pt-BR")).slice(0,3);
     const topP=[...plats.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3);
@@ -751,7 +762,8 @@
       bookId:item.bookId||"",
       openLibKey:item.openLibKey||"",
       rawgId:item.rawgId||null,
-      platform:platformKey(item.platform),
+      platforms:normalizePlatforms(item.platforms??item.platform),
+      platform:normalizePlatforms(item.platforms??item.platform)[0]||"",
       platformsAvail:Array.isArray(item.platformsAvail)?item.platformsAvail:[],
       watched:false,
       myRating:0,
@@ -770,9 +782,10 @@
       if(item.studio)g+=`<p class="detail-provider"><strong>Estúdio:</strong> ${escapeHtml(item.studio)}</p>`;
       if(Array.isArray(item.genres)&&item.genres.length)g+=`<p class="detail-genres">${item.genres.map(x=>`<span>${escapeHtml(x)}</span>`).join(" · ")}</p>`;
       if(item.id){
-        g+=`<div class="platform-picker"><span class="detail-provider-label">Plataforma:</span><div class="plat-options">${PLATFORM_ORDER.map(k=>{
+        g+=`<div class="platform-picker"><span class="detail-provider-label">Plataformas (pode marcar mais de uma):</span><div class="plat-options">${PLATFORM_ORDER.map(k=>{
           const avail=(item.platformsAvail||[]).includes(k);
-          return `<button type="button" class="plat-opt ${item.platform===k?"active":""} ${avail?"avail":""}" data-set-platform="${k}" data-id="${item.id}" aria-pressed="${item.platform===k}" title="${PLATFORMS[k].label}${avail?" (disponível)":""}">${platformChip(k)}<span>${PLATFORMS[k].label}</span></button>`;
+          const on=itemPlatforms(item).includes(k);
+          return `<button type="button" class="plat-opt ${on?"active":""} ${avail?"avail":""}" data-set-platform="${k}" data-id="${item.id}" aria-pressed="${on}" title="${PLATFORMS[k].label}${avail?" (disponível)":""}">${platformChip(k)}<span>${PLATFORMS[k].label}</span></button>`;
         }).join("")}</div></div>`;
       }else if((item.platformsAvail||[]).length){
         g+=`<div class="platform-picker"><span class="detail-provider-label">Disponível em:</span><div class="plat-options">${item.platformsAvail.map(k=>`<span class="plat-opt avail">${platformChip(k)}<span>${PLATFORMS[k].label}</span></span>`).join("")}</div></div>`;
@@ -1072,12 +1085,10 @@
                 <option value="game" ${item.kind==="game"?"selected":""}>Jogo</option>
               </select>
             </label>
-            <label class="field-label full">Plataforma (jogos)
-              <select id="edit-platform">
-                <option value="">Não definida</option>
-                ${PLATFORM_ORDER.map(k=>`<option value="${k}" ${item.platform===k?"selected":""}>${PLATFORMS[k].label}</option>`).join("")}
-              </select>
-            </label>
+            <fieldset class="plat-checks full">
+              <legend>Plataformas (jogos) — pode marcar mais de uma</legend>
+              <div class="plat-check-list">${platformChecksHtml("edit-platform",itemPlatforms(item))}</div>
+            </fieldset>
             <label class="field-label full">Título
               <input id="edit-title" required maxlength="140" value="${escapeHtml(item.title)}">
             </label>
@@ -1957,7 +1968,10 @@
 
   function syncManualPlatform(){
     const w=$("#manual-platform-wrap");
-    if(w)w.hidden=$("#manual-kind").value!=="game";
+    if(!w)return;
+    const list=w.querySelector(".plat-check-list");
+    if(list&&!list.children.length)list.innerHTML=platformChecksHtml("manual-platform",[]);
+    w.hidden=$("#manual-kind").value!=="game";
   }
 
   function closeSearchPage(){document.body.classList.remove("search-page-active");$("#search-page").hidden=true;$("#library-section").hidden=false;$(".stats").hidden=false;selectedSearch.clear();render()}
@@ -2461,7 +2475,7 @@
         imdbSource:$("#manual-imdb").value.trim()?"manual":"",
         poster:$("#manual-cover-picker")?.dataset.cover||$("#manual-poster").value.trim(),
         notes:$("#manual-notes")?.value.trim()||"",
-        platform:$("#manual-kind").value==="game"?platformKey($("#manual-platform")?.value):""
+        platforms:$("#manual-kind").value==="game"?normalizePlatforms($$('input[name="manual-platform"]:checked').map(x=>x.value)):[]
       },{keepDialog:true})){
         closeSearchPage();
         $("#manual-form").reset();
@@ -2552,7 +2566,9 @@
         const it=get(platBtn.dataset.id);
         if(it){
           const k=platBtn.dataset.setPlatform;
-          updateItem(it.id,{platform:it.platform===k?"":k});
+          const cur=itemPlatforms(it);
+          const next=normalizePlatforms(cur.includes(k)?cur.filter(x=>x!==k):[...cur,k]);
+          updateItem(it.id,{platforms:next,platform:next[0]||""});
         }
         return;
       }
@@ -2628,9 +2644,10 @@
       const poster=coverData||$("#edit-poster").value.trim()||(keepCustom?item.poster:"");
       const oldPoster=item.poster;
       const notes=$("#edit-notes").value.trim();
-      const platform=kind==="game"?platformKey($("#edit-platform")?.value):(item.platform||"");
+      const platforms=kind==="game"?normalizePlatforms($$('input[name="edit-platform"]:checked').map(x=>x.value)):itemPlatforms(item);
       updateItem(id,{
-        platform,
+        platforms,
+        platform:platforms[0]||"",
         kind,
         title,
         year,
@@ -2650,16 +2667,45 @@
       const rm=e.target.closest("[data-cover-remove]");
       if(rm){resetCoverPicker(rm.closest(".cover-picker"))}
     });
-    document.addEventListener("change",async e=>{
-      const input=e.target.closest?.(".cover-file");
-      if(!input||!input.files?.length)return;
-      const holder=input.closest(".cover-picker"),file=input.files[0];
-      input.value="";
+    async function handleCoverFile(holder,file){
+      if(!holder||!file||!/^image\//.test(file.type||""))return;
       const out=await openCropper(file);
       if(!out)return;
       holder.dataset.cover=out;holder.dataset.keep="";
       const p=holder.querySelector(".cover-preview");p.src=out;p.hidden=false;
       holder.querySelector("[data-cover-remove]").hidden=false;
+    }
+    document.addEventListener("change",e=>{
+      const input=e.target.closest?.(".cover-file");
+      if(!input||!input.files?.length)return;
+      const file=input.files[0];
+      input.value="";
+      handleCoverFile(input.closest(".cover-picker"),file);
+    });
+    // Computador: arrastar e soltar uma imagem sobre a área da capa
+    ["dragenter","dragover"].forEach(ev=>document.addEventListener(ev,e=>{
+      const h=e.target.closest?.(".cover-picker");
+      if(!h||![...(e.dataTransfer?.types||[])].includes("Files"))return;
+      e.preventDefault();h.classList.add("drag-over");
+    }));
+    ["dragleave","drop"].forEach(ev=>document.addEventListener(ev,e=>{
+      const h=e.target.closest?.(".cover-picker");
+      if(h&&(ev==="drop"||!h.contains(e.relatedTarget)))h.classList.remove("drag-over");
+    }));
+    document.addEventListener("drop",e=>{
+      const h=e.target.closest?.(".cover-picker");
+      if(!h)return;
+      e.preventDefault();
+      handleCoverFile(h,[...(e.dataTransfer?.files||[])].find(f=>/^image\//.test(f.type)));
+    });
+    // Computador: Ctrl+V com um print na área de cadastro/edição
+    document.addEventListener("paste",e=>{
+      const f=[...(e.clipboardData?.files||[])].find(x=>/^image\//.test(x.type));
+      if(!f)return;
+      const holder=e.target.closest?.("form")?.querySelector(".cover-picker")||$$(".cover-picker").find(h=>h.offsetParent);
+      if(!holder||!holder.offsetParent)return;
+      e.preventDefault();
+      handleCoverFile(holder,f);
     });
     $("#manual-form").addEventListener("reset",()=>resetCoverPicker($("#manual-cover-picker")));
     $("#save-settings").onclick=saveSettings;
