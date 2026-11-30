@@ -3052,7 +3052,9 @@
       const blob=await shareCoverBlob(it);
       const ext=(blob?.type||"image/jpeg").split("/")[1].replace("jpeg","jpg");
       const file=blob?new File([blob],`${String(it.title).replace(/[^\w]+/g,"-").slice(0,40)||"capa"}.${ext}`,{type:blob.type||"image/jpeg"}):null;
-      if(navigator.share){
+      // Compartilhamento nativo só em celular/tablet; no computador (ex.: Windows) o painel do sistema não lista as redes
+      const isMobileDevice=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(window.matchMedia("(pointer:coarse)").matches&&!window.matchMedia("(hover:hover)").matches);
+      if(navigator.share&&isMobileDevice){
         const payload={text};
         if(file&&navigator.canShare?.({files:[file]}))payload.files=[file];
         try{await navigator.share(payload);return}
