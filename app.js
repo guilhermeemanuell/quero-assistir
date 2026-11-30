@@ -2914,11 +2914,25 @@
       holder.querySelector("[data-cover-remove]").hidden=false;
     }
     // ---- Compartilhar (Web Share nativo no celular; no computador abre opções)
-    const shareText=it=>{
-      const verb=it.kind==="book"?"Li":it.kind==="game"?"Joguei":"Assisti";
+    async function imdbLinkFor(it){
+      if(it.kind!=="movie"&&it.kind!=="tv")return "";
+      let id=it.imdbId||"";
+      if(!id&&it.tmdbId){
+        const key=(typeof tmdbKeyNow==="function"?tmdbKeyNow():"")||data.settings?.apiKeys?.tmdbKey||getConfig().tmdbKey||"";
+        if(key){
+          id=await tmdbExternalId(key,it.kind,it.tmdbId);
+          if(id)updateItem(it.id,{imdbId:id},{reopen:false});
+        }
+      }
+      return id?`https://www.imdb.com/title/${id}/`:`https://www.imdb.com/find/?q=${encodeURIComponent(`${it.title}${it.year?" "+it.year:""}`)}&s=tt`;
+    }
+    async function shareText(it){
       const r=Number(it.myRating)||0;
-      return `${verb} ${it.title}${r?` e dou nota ${fmtRating(r)} de 10`:""}.`;
-    };
+      const nota=r?` e dou nota ${fmtRating(r)} de 10`:"";
+      const head=it.kind==="book"?`📚 Li ${it.title}${nota}. 📖`:it.kind==="game"?`🎮 Joguei ${it.title}${nota}. 🕹️`:`🎬 Assisti ${it.title}${nota}. 🍿`;
+      const link=await imdbLinkFor(it);
+      return link?`${head}\n\n${link}`:head;
+    }
     async function shareCoverBlob(it){
       const p=it.poster;if(!p)return null;
       try{
@@ -2936,7 +2950,7 @@
     }
     let shareBlobUrl="";
     async function shareItem(it){
-      const text=shareText(it);
+      const text=await shareText(it);
       const blob=await shareCoverBlob(it);
       const ext=(blob?.type||"image/jpeg").split("/")[1].replace("jpeg","jpg");
       const file=blob?new File([blob],`${String(it.title).replace(/[^\w]+/g,"-").slice(0,40)||"capa"}.${ext}`,{type:blob.type||"image/jpeg"}):null;
