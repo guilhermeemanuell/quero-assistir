@@ -2335,6 +2335,7 @@
     $("#msg-error").textContent="";
     saveLocal();
     toast("Mensagens salvas.");
+    fillSettings();updateBackupStatus();showPage("settings-page");
   }
   function fillSettings(){
     const c=getConfig();

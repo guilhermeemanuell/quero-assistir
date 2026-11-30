@@ -386,3 +386,10 @@ body.reorder-on .card-reorder{display:flex}
 .msg-preview{margin-top:8px;padding:10px 12px;border-radius:10px;background:#15131f;color:var(--muted);font-size:13px;white-space:pre-wrap;word-break:break-word}
 .msg-preview::before{content:"Prévia: ";font-weight:800;color:#c9a8ff}
 .msg-actions{margin-top:6px}
+
+/* Celular: modais em tela cheia (exceto a ampliação da capa) */
+@media(max-width:800px){
+  dialog.dialog:not(.poster-lightbox){max-width:100vw;width:100vw;max-height:100dvh;height:100dvh;margin:0}
+  dialog.dialog:not(.poster-lightbox) .dialog-card{max-height:100dvh;height:100dvh;border-radius:0;border:0;padding:20px 16px calc(24px + env(safe-area-inset-bottom));display:block}
+  dialog.dialog:not(.poster-lightbox) .crop-card{display:flex;flex-direction:column;justify-content:center}
+}
