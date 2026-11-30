@@ -703,7 +703,20 @@
     return `<article class="media-card ${item.watched && item.kind==="book"?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${poster}<span class="imdb-badge"><b>${scoreLabel}</b> ${item.imdb?Number(item.imdb).toFixed(1):"—"}</span>${doneRibbon}${epCardBadge(item)}${item.kind==="game"?platformBadges(item):""}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button></div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${item.year||"Ano não informado"}${kindBadge}${noteIndicator}</div>${stars(item)}</article>`;
   }
 
+  // Ordenação guardada separadamente para cada lista (filmes, séries, assistidos, livros, jogos, comprar)
+  const SORT_VIEW_KEY="minhaColecao.sortByView.v1";
+  const sortMap=()=>{try{return JSON.parse(localStorage.getItem(SORT_VIEW_KEY)||"{}")||{}}catch{return {}}};
+  const saveViewSort=(view,v)=>{try{const m=sortMap();m[view]=v;localStorage.setItem(SORT_VIEW_KEY,JSON.stringify(m))}catch{}};
+  function syncSortSelect(){
+    const sel=$("#sort-select");if(!sel)return;
+    const isBuy=activeView==="buy";
+    sel.querySelectorAll("option[data-buy-only]").forEach(o=>{o.hidden=!isBuy;o.disabled=!isBuy});
+    let want=sortMap()[activeView]||localStorage.getItem(SORT_KEY)||"added";
+    const opt=[...sel.options].find(o=>o.value===want&&!o.disabled);
+    sel.value=opt?want:"added";
+  }
   function render(){
+    syncSortSelect();
     renderQuickFilters();
     const list=getItems();
     const pendingMovies=data.items.filter(x=>!x.watched && x.kind==="movie").length;
@@ -2719,7 +2732,7 @@
     $$(".stat-action").forEach(b=>{b.onclick=()=>applyStatFilter(b.dataset.statFilter)});
     $("#search-input").oninput=render;
     $("#sort-select").onchange=()=>{
-      localStorage.setItem(SORT_KEY,$("#sort-select").value);
+      saveViewSort(activeView,$("#sort-select").value);
       render();
     };
 
@@ -3099,7 +3112,7 @@
     });
     $("#reorder-toggle").onclick=()=>{
       reorderMode=!reorderMode;
-      if(reorderMode)$("#sort-select").value="manual";
+      if(reorderMode){$("#sort-select").value="manual";saveViewSort("buy","manual")}
       render();
     };
     document.addEventListener("change",e=>{
