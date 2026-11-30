@@ -56,6 +56,7 @@
           <div class="heading-title-wrap"><p class="eyebrow" id="library-eyebrow">EXPLORE SUA LISTA</p><h2 id="library-title">Minha biblioteca</h2></div>
           <div class="heading-actions">
             <button type="button" class="secondary-button" id="random-pick" title="Sortear um título desta lista">🎲 <span class="btn-text-desktop">Escolher para mim</span><span class="btn-text-mobile">Sortear</span></button>
+            <button type="button" class="secondary-button" id="reorder-toggle" style="display:none" aria-pressed="false">⇅ Reordenar</button>
             <button type="button" class="primary-button" id="add-open"><span>＋</span> Adicionar título</button>
           </div>
         </div>
@@ -76,7 +77,9 @@
             <option value="imdb">Nota IMDb / Aval. (maior)</option>
             <option value="myRating">Minha nota (maior)</option>
             <option value="year">Ano (mais recente)</option>
-            <option value="price" hidden>Preço (maior)</option>
+            <option value="manual" data-buy-only hidden disabled>Ordem manual</option>
+            <option value="priority" data-buy-only hidden disabled>Prioridade</option>
+            <option value="price" data-buy-only hidden disabled>Preço (maior)</option>
           </select>
         </div>
 
@@ -113,6 +116,8 @@
           <label class="field-label">Preço (R$)<input id="buy-price" inputmode="decimal" placeholder="0,00"></label>
           <div class="field-label"><span>Data</span><div class="buy-date-box" id="buy-date"></div></div>
           <fieldset class="buy-cats full"><legend>Categoria</legend><div class="buy-cat-list" id="buy-cat-list"></div><button type="button" class="buy-cat-new" id="buy-newcat-btn">＋ Nova categoria</button><div id="buy-newcat-wrap" class="buy-newcat-wrap" hidden><input id="buy-newcat" maxlength="24" placeholder="Nome da nova categoria"></div></fieldset>
+          <fieldset class="buy-cats full"><legend>Prioridade</legend><label class="buy-cat"><input type="radio" name="buy-prio" value="alta"><span>Alta</span></label><label class="buy-cat"><input type="radio" name="buy-prio" value="media" checked><span>Média</span></label><label class="buy-cat"><input type="radio" name="buy-prio" value="baixa"><span>Baixa</span></label></fieldset>
+          <label class="field-label full">Link da loja (opcional)<input id="buy-link" type="url" placeholder="https://..."></label>
           <label class="field-label full">Observações (opcional)<input id="buy-notes" maxlength="240" placeholder="Ex.: Loja, cor, tamanho"></label>
         </div><div class="dialog-actions"><button type="reset" class="secondary-button">Limpar</button><button type="submit" class="primary-button">Adicionar</button></div></form>
         <div id="search-results" class="collection-grid search-collection-grid"></div>
@@ -182,6 +187,22 @@
       <p class="field-hint">Arraste para escolher a parte que aparece no card (formato vertical). Ao ampliar a capa, a imagem aparece inteira, no formato original.</p>
       <div class="crop-stage"><canvas id="crop-canvas" width="300" height="450"></canvas></div>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="crop-cancel">Cancelar</button><button type="button" class="primary-button" id="crop-confirm">Usar imagem</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="share-dialog" class="dialog">
+    <div class="dialog-card share-card">
+      <div class="dialog-heading"><div><p class="eyebrow">COMPARTILHAR</p><h2>Postar nas redes</h2></div><button type="button" class="icon-button close-dialog" aria-label="Fechar">×</button></div>
+      <img id="share-img" class="share-img" alt="Capa" hidden>
+      <label class="field-label" for="share-text">Texto (você pode editar)</label>
+      <textarea id="share-text" rows="3"></textarea>
+      <div class="share-actions">
+        <button type="button" class="secondary-button" id="share-copy">Copiar texto</button>
+        <button type="button" class="secondary-button" id="share-download">Baixar imagem</button>
+        <button type="button" class="secondary-button" id="share-wa">WhatsApp</button>
+        <button type="button" class="secondary-button" id="share-x">X / Twitter</button>
+      </div>
+      <p class="field-hint">No celular, o botão abre direto o compartilhamento do aparelho (Instagram, WhatsApp, X...) com a capa. No computador, copie o texto e baixe a imagem para anexar.</p>
     </div>
   </dialog>
 

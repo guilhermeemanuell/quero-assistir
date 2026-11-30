@@ -353,3 +353,19 @@ button.plat-opt:hover{border-color:#9b5cff88;color:var(--text)}
 .rate-value{min-width:84px;text-align:center;font-size:24px;font-weight:800;color:#ffd166}
 .rate-value small{font-size:12px;color:var(--muted);margin-left:2px}
 .rate-slider{flex:1 1 100%;width:100%;accent-color:#9b5cff;height:28px}
+
+/* Comprar: prioridade, reordenar, link, preço pago */
+.prio{font-size:11px}
+.prio-alta{color:#ff5d6c}.prio-media{color:#ffc247}.prio-baixa{color:#52d273}
+.card-reorder{display:none;position:absolute;right:8px;bottom:10px;gap:6px}
+body.reorder-on .card-reorder{display:flex}
+.card-reorder button{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:rgba(20,18,30,.92);color:#fff;font-size:14px;cursor:pointer}
+.buy-link{color:#c9a8ff;font-weight:700}
+.paid-row{margin:10px 0 2px}
+.paid-row input{width:100%;max-width:200px;height:42px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit}
+.paid-row small{display:block;margin-top:6px;color:var(--muted)}
+/* Compartilhar */
+.share-card{max-width:460px}
+.share-img{display:block;max-height:240px;max-width:100%;margin:0 auto 12px;border-radius:12px;object-fit:contain}
+#share-text{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;resize:vertical}
+.share-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}

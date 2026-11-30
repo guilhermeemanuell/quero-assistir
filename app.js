@@ -320,6 +320,13 @@
   }
   const money=n=>"R$ "+Number(n||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
   const fmtDate=iso=>{const d=new Date(iso);return isNaN(d)?"":d.toLocaleDateString("pt-BR")};
+  const PRIOS={alta:"Alta",media:"Média",baixa:"Baixa"};
+  const prioKey=v=>PRIOS[v]?v:"media";
+  const safeUrl=u=>{try{const x=new URL(String(u||"").trim());return /^https?:$/.test(x.protocol)?x.href:""}catch{return ""}};
+  const prioChecksHtml=(name,sel)=>Object.entries(PRIOS).map(([k,l])=>`<label class="buy-cat"><input type="radio" name="${name}" value="${k}" ${k===sel?"checked":""}><span>${l}</span></label>`).join("");
+  const nextBuyOrder=()=>Math.min(0,...data.items.filter(x=>x.kind==="buy"&&typeof x.order==="number").map(x=>x.order))-1;
+  const buyManualCmp=(a,b)=>((a.order??1e9)-(b.order??1e9))||(new Date(b.createdAt)-new Date(a.createdAt));
+  let reorderMode=false;
   function kindLabel(kind){
     return kind==="buy"?"Compra":kind==="game"?"Jogo":kind==="book"?"Livro":kind==="tv"?"Série":"Filme";
   }
@@ -559,6 +566,8 @@
         :sort==="myRating"?(b.myRating||0)-(a.myRating||0)
         :sort==="year"?(b.year||0)-(a.year||0)
         :sort==="price"?(Number(b.price)||0)-(Number(a.price)||0)
+        :sort==="manual"?buyManualCmp(a,b)
+        :sort==="priority"?(["alta","media","baixa"].indexOf(prioKey(a.priority))-["alta","media","baixa"].indexOf(prioKey(b.priority)))||buyManualCmp(a,b)
         :(activeView==="watched"||((activeView==="game"||activeView==="buy")&&a.watched&&b.watched))?watchedTime(b)-watchedTime(a)
         :new Date(b.createdAt)-new Date(a.createdAt);
     });
@@ -688,7 +697,7 @@
     const scoreLabel=(item.kind==="book"||item.kind==="game")?"Aval.":"IMDb";
     if(item.kind==="buy"){
       const bp=cardPoster?`<img class="poster"${posStyle(item)} src="${escapeHtml(cardPoster)}" alt="Foto de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="poster-placeholder">${escapeHtml(item.title.slice(0,1).toUpperCase())}</div>`;
-      return `<article class="media-card ${item.watched?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${bp}<span class="imdb-badge price-badge">${item.price!=null&&item.price!==""?money(item.price):"Sem preço"}</span>${item.watched?'<span class="watched-ribbon">✓ COMPRADO</span>':""}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button></div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${escapeHtml(buyCatLabel(buyCat(item.category)))} · ${fmtDate(item.createdAt)}${noteIndicator}</div></article>`;
+      return `<article class="media-card ${item.watched?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${bp}<span class="imdb-badge price-badge">${item.watched&&item.paidPrice!=null?money(item.paidPrice):(item.price!=null&&item.price!==""?money(item.price):"Sem preço")}</span>${item.watched?'<span class="watched-ribbon">✓ COMPRADO</span>':""}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button>${item.watched?"":`<div class="card-reorder"><button type="button" data-move="-1" data-id="${item.id}" aria-label="Subir">▲</button><button type="button" data-move="1" data-id="${item.id}" aria-label="Descer">▼</button></div>`}</div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${item.watched?"":`<span class="prio prio-${prioKey(item.priority)}" title="Prioridade ${PRIOS[prioKey(item.priority)]}">●</span> `}${escapeHtml(buyCatLabel(buyCat(item.category)))} · ${fmtDate(item.createdAt)}${noteIndicator}</div></article>`;
     }
     const doneRibbon=item.watched?`<span class="watched-ribbon">${item.kind==="book"?"✓ LIDO":item.kind==="game"?"✓ JOGADO":"✓ ASSISTIDO"}</span>`:"";
     return `<article class="media-card ${item.watched && item.kind==="book"?"is-read":""}" data-card="${item.id}"><div class="poster-wrap" data-open="${item.id}">${poster}<span class="imdb-badge"><b>${scoreLabel}</b> ${item.imdb?Number(item.imdb).toFixed(1):"—"}</span>${doneRibbon}${epCardBadge(item)}${item.kind==="game"?platformBadges(item):""}<button class="card-menu" data-menu="${item.id}" aria-label="Opções de ${escapeHtml(item.title)}">⋯</button></div><div class="media-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div><div class="media-meta">${item.year||"Ano não informado"}${kindBadge}${noteIndicator}</div>${stars(item)}</article>`;
@@ -726,9 +735,16 @@
     $("#library-title").textContent=isWatched?"Já assisti":isBook?"Meus livros":isGame?"Meus jogos":isBuy?"Para comprar":"Minha biblioteca";
     const sortSel=$("#sort-select");
     if(sortSel){
-      const po=sortSel.querySelector('option[value="price"]');
-      if(po)po.hidden=!isBuy;
-      if(!isBuy&&sortSel.value==="price")sortSel.value="added";
+      sortSel.querySelectorAll("option[data-buy-only]").forEach(o=>{o.hidden=!isBuy;o.disabled=!isBuy});
+      if(!isBuy&&sortSel.selectedOptions[0]?.hasAttribute("data-buy-only"))sortSel.value="added";
+    }
+    if(!isBuy)reorderMode=false;
+    document.body.classList.toggle("reorder-on",reorderMode&&isBuy);
+    const rt=$("#reorder-toggle");
+    if(rt){
+      rt.style.display=isBuy?"":"none";
+      rt.setAttribute("aria-pressed",String(reorderMode));
+      rt.innerHTML=reorderMode?"✓ Concluir":"⇅ Reordenar";
     }
 
     const addBtn=$("#add-open");
@@ -842,6 +858,10 @@
       platformsAvail:Array.isArray(item.platformsAvail)?item.platformsAvail:[],
       posterPos:item.posterPos||"",
       price:item.price??null,
+      priority:item.kind==="buy"?prioKey(item.priority):"",
+      link:item.kind==="buy"?safeUrl(item.link):"",
+      paidPrice:null,
+      order:item.kind==="buy"?nextBuyOrder():null,
       category:item.kind==="buy"?buyCat(item.category):"",
       watched:false,
       myRating:0,
@@ -1156,6 +1176,9 @@
             <label class="field-label full">Nome do produto<input id="edit-title" required maxlength="140" value="${escapeHtml(item.title)}"></label>
             <label class="field-label">Preço (R$)<input id="edit-price" inputmode="decimal" placeholder="0,00" value="${item.price!=null&&item.price!==""?String(item.price).replace(".",","):""}"></label>
             <fieldset class="buy-cats"><legend>Categoria</legend>${buyCatsHtml("edit-cat",buyCat(item.category))}</fieldset>
+            <fieldset class="buy-cats full"><legend>Prioridade</legend>${prioChecksHtml("edit-prio",prioKey(item.priority))}</fieldset>
+            <label class="field-label full">Link da loja<input id="edit-link" type="url" placeholder="https://..." value="${escapeHtml(safeUrl(item.link))}"></label>
+            ${item.watched?`<label class="field-label">Preço pago (R$)<input id="edit-paid" inputmode="decimal" placeholder="0,00" value="${item.paidPrice!=null?String(item.paidPrice).replace(".",","):""}"></label>`:""}
             <label class="field-label full">URL da foto<input id="edit-poster" type="url" placeholder="https://..." value="${escapeHtml(/^https?:/i.test(item.poster||"")?item.poster:"")}"></label>
             ${coverPickerHtml(item)}
             <label class="field-label full">Observações<input id="edit-notes" maxlength="240" value="${escapeHtml(item.notes||"")}"></label>
@@ -1174,6 +1197,9 @@
             <p class="buy-price">${item.price!=null&&item.price!==""?money(item.price):"Sem preço"}</p>
             <p class="detail-genres"><span>${escapeHtml(buyCatLabel(buyCat(item.category)))}</span></p>
             <p class="detail-runtime">Adicionado em ${fmtDate(item.createdAt)}${item.watched&&item.watchedAt?` · Comprado em ${fmtDate(item.watchedAt)}`:""}</p>
+            <p class="detail-runtime">${item.watched?"":`<span class="prio prio-${prioKey(item.priority)}">●</span> `}Prioridade ${PRIOS[prioKey(item.priority)]}</p>
+            ${safeUrl(item.link)?`<p class="detail-runtime"><a class="buy-link" href="${escapeHtml(safeUrl(item.link))}" target="_blank" rel="noopener noreferrer">🔗 Abrir na loja</a></p>`:""}
+            ${item.watched?`<div class="paid-row"><label class="field-label" for="buy-paid">Preço pago (R$)</label><input id="buy-paid" inputmode="decimal" placeholder="0,00" data-id="${item.id}" value="${item.paidPrice!=null?String(item.paidPrice).replace(".",","):""}">${item.paidPrice!=null&&item.price!=null&&item.price!==""?(()=>{const d=Math.round((Number(item.price)-Number(item.paidPrice))*100)/100;return `<small>Previsto ${money(item.price)} · ${d>0?`economia de ${money(d)}`:d<0?`${money(-d)} acima do previsto`:"igual ao previsto"}</small>`})():""}</div>`:""}
           </div>
         </div>
         <section class="detail-notes">
@@ -1294,6 +1320,7 @@
       ${finishedSection}
       ${notesSection}
       <div class="detail-actions">
+        ${item.watched?`<button type="button" class="secondary-button" data-share="${item.id}">📤 Compartilhar</button>`:""}
         <button type="button" class="secondary-button" data-toggle-watched="${item.id}">${toggleLabel}</button>
         <button type="button" class="secondary-button" data-edit="${item.id}">Editar</button>
         <button type="button" class="secondary-button" data-refresh="${item.id}" ${refreshing?"disabled":""}>${refreshing?"↻ Atualizando…":"↻ Atualizar dados"}</button>
@@ -2641,7 +2668,7 @@
       if(!name){$("#add-error").textContent="Informe o nome do produto.";return}
       const typed=$("#buy-newcat-wrap").hidden?"":resolveNewBuyCat($("#buy-newcat").value);
       const cat=buyCat(typed||$('input[name="buy-cat"]:checked')?.value);
-      if(addItem({kind:"buy",title:name,price:parsePrice($("#buy-price").value),category:cat,genres:[buyCatLabel(cat)],poster:$("#buy-cover-picker").dataset.cover||$("#buy-poster").value.trim(),posterPos:$("#buy-cover-picker").dataset.cover?$("#buy-cover-picker").dataset.pos:"",notes:$("#buy-notes").value.trim()},{keepDialog:true})){
+      if(addItem({kind:"buy",title:name,price:parsePrice($("#buy-price").value),priority:prioKey($('input[name="buy-prio"]:checked')?.value),link:$("#buy-link").value,category:cat,genres:[buyCatLabel(cat)],poster:$("#buy-cover-picker").dataset.cover||$("#buy-poster").value.trim(),posterPos:$("#buy-cover-picker").dataset.cover?$("#buy-cover-picker").dataset.pos:"",notes:$("#buy-notes").value.trim()},{keepDialog:true})){
         closeSearchPage();
         $("#buy-form").reset();resetCoverPicker($("#buy-cover-picker"));
         setTimeout(uploadPendingCovers,100);
@@ -2835,7 +2862,7 @@
         const posterB=coverB||$("#edit-poster").value.trim()||(holderB?.dataset.keep==="1"?item.poster:"");
         const oldB=item.poster;
         const cat=buyCat($('input[name="edit-cat"]:checked')?.value);
-        updateItem(id,{title:$("#edit-title").value.trim()||item.title,price:parsePrice($("#edit-price").value),category:cat,genres:[buyCatLabel(cat)],poster:posterB,posterPos:coverB?holderB.dataset.pos:(!$("#edit-poster").value.trim()&&holderB?.dataset.keep==="1"?(item.posterPos||""):""),notes:$("#edit-notes").value.trim()});
+        updateItem(id,{title:$("#edit-title").value.trim()||item.title,price:parsePrice($("#edit-price").value),priority:prioKey($('input[name="edit-prio"]:checked')?.value),link:safeUrl($("#edit-link").value),paidPrice:$("#edit-paid")?parsePrice($("#edit-paid").value):(item.paidPrice??null),category:cat,genres:[buyCatLabel(cat)],poster:posterB,posterPos:coverB?holderB.dataset.pos:(!$("#edit-poster").value.trim()&&holderB?.dataset.keep==="1"?(item.posterPos||""):""),notes:$("#edit-notes").value.trim()});
         toast("Item atualizado.");
         if(isCustomCover(oldB)&&oldB!==posterB)deleteCoverFile(oldB);
         if(coverB)setTimeout(uploadPendingCovers,100);
@@ -2886,6 +2913,86 @@
       const p=holder.querySelector(".cover-preview");p.src=out.data;p.style.objectPosition=out.pos;p.hidden=false;
       holder.querySelector("[data-cover-remove]").hidden=false;
     }
+    // ---- Compartilhar (Web Share nativo no celular; no computador abre opções)
+    const shareText=it=>{
+      const verb=it.kind==="book"?"Li":it.kind==="game"?"Joguei":"Assisti";
+      const r=Number(it.myRating)||0;
+      return `${verb} ${it.title}${r?` e dou nota ${fmtRating(r)} de 10`:""}.`;
+    };
+    async function shareCoverBlob(it){
+      const p=it.poster;if(!p)return null;
+      try{
+        if(p.startsWith("data:image/"))return dataUrlToBlob(p);
+        if(p.startsWith("gh:")){
+          if(!coverBlobs.has(p))await loadCover(p);
+          const u=coverBlobs.get(p);
+          return u?await (await fetch(u)).blob():null;
+        }
+        const r=await fetch(p,{mode:"cors"});
+        if(!r.ok)return null;
+        const b=await r.blob();
+        return /^image\//.test(b.type)?b:null;
+      }catch{return null}
+    }
+    let shareBlobUrl="";
+    async function shareItem(it){
+      const text=shareText(it);
+      const blob=await shareCoverBlob(it);
+      const ext=(blob?.type||"image/jpeg").split("/")[1].replace("jpeg","jpg");
+      const file=blob?new File([blob],`${String(it.title).replace(/[^\w]+/g,"-").slice(0,40)||"capa"}.${ext}`,{type:blob.type||"image/jpeg"}):null;
+      if(navigator.share){
+        const payload={text};
+        if(file&&navigator.canShare?.({files:[file]}))payload.files=[file];
+        try{await navigator.share(payload);return}
+        catch(e){if(e&&e.name==="AbortError")return}
+      }
+      // Alternativa (computador): caixa com texto editável, copiar, baixar imagem e atalhos
+      if(shareBlobUrl){URL.revokeObjectURL(shareBlobUrl);shareBlobUrl=""}
+      const img=$("#share-img");
+      if(blob){shareBlobUrl=URL.createObjectURL(blob);img.src=shareBlobUrl;img.hidden=false}else{img.hidden=true;img.removeAttribute("src")}
+      $("#share-text").value=text;
+      $("#share-download").hidden=!blob;
+      $("#share-download").onclick=()=>{const a=document.createElement("a");a.href=shareBlobUrl;a.download=file.name;document.body.appendChild(a);a.click();a.remove()};
+      $("#share-dialog").showModal();
+    }
+    $("#share-copy").onclick=async()=>{
+      try{await navigator.clipboard.writeText($("#share-text").value);toast("Texto copiado.")}
+      catch{$("#share-text").select();toast("Selecione e copie o texto (Ctrl+C).")}
+    };
+    $("#share-wa").onclick=()=>window.open("https://wa.me/?text="+encodeURIComponent($("#share-text").value),"_blank","noopener");
+    $("#share-x").onclick=()=>window.open("https://twitter.com/intent/tweet?text="+encodeURIComponent($("#share-text").value),"_blank","noopener");
+    document.addEventListener("click",e=>{
+      const sh=e.target.closest?.("[data-share]");
+      if(sh){const it=data.items.find(x=>x.id===sh.dataset.share);if(it)shareItem(it);return}
+    });
+    document.addEventListener("click",e=>{
+      const mv=e.target.closest?.("[data-move]");
+      if(mv){e.stopPropagation();e.preventDefault();moveBuy(mv.dataset.id,Number(mv.dataset.move))}
+    },true);
+    // ---- Comprar: reordenar à mão
+    function moveBuy(id,dir){
+      const pending=x=>x.kind==="buy"&&!x.watched;
+      const visible=$$(".media-card[data-card]").map(c=>c.dataset.card).filter(i=>{const x=data.items.find(y=>y.id===i);return x&&pending(x)});
+      const pos=visible.indexOf(id),nb=visible[pos+dir];
+      if(pos<0||!nb)return;
+      const seq=data.items.filter(pending).sort(buyManualCmp).map(x=>x.id).filter(i=>i!==id);
+      const at=seq.indexOf(nb)+(dir>0?1:0);
+      seq.splice(at,0,id);
+      const now=new Date().toISOString();
+      seq.forEach((i,n)=>{const k=data.items.findIndex(x=>x.id===i);if(k>=0&&data.items[k].order!==n)data.items[k]={...data.items[k],order:n,updatedAt:now}});
+      saveLocal();
+    }
+    $("#reorder-toggle").onclick=()=>{
+      reorderMode=!reorderMode;
+      if(reorderMode)$("#sort-select").value="manual";
+      render();
+    };
+    document.addEventListener("change",e=>{
+      const pd=e.target.closest?.("#buy-paid");
+      if(!pd)return;
+      updateItem(pd.dataset.id,{paidPrice:parsePrice(pd.value)});
+      toast("Preço pago salvo.");
+    });
     document.addEventListener("input",e=>{
       const sl=e.target.closest?.("#rate-slider");
       if(!sl)return;
