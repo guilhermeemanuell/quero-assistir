@@ -805,7 +805,7 @@
     $("#search-input").value="";
     activeQuickFilter=null;
     activeView=filter;
-    if(!$("#search-page").hidden){closeSearchPage();return}
+    if(anyPageOpen()){closeSearchPage();return}
     render();
     // sem scrollIntoView: a página não deve "pular" ao trocar de categoria
   }
@@ -2163,7 +2163,7 @@
     w.hidden=$("#manual-kind").value!=="game";
   }
 
-  function closeSearchPage(){document.body.classList.remove("search-page-active");$("#search-page").hidden=true;$("#library-section").hidden=false;$(".stats").hidden=false;selectedSearch.clear();render()}
+  function closeSearchPage(){document.body.classList.remove("search-page-active");$("#search-page").hidden=true;$("#settings-page").hidden=true;$("#messages-page").hidden=true;$("#library-section").hidden=false;$(".stats").hidden=false;selectedSearch.clear();render()}
 
   async function openSearchDetail(index){
     const item=$("#search-results")._results?.[index];
@@ -2251,6 +2251,91 @@
     }
   }
 
+  // ===== Páginas (Configurações / Mensagens) =====
+  const PAGES=["search-page","settings-page","messages-page"];
+  const anyPageOpen=()=>PAGES.some(p=>!$("#"+p).hidden);
+  function showPage(id){
+    PAGES.forEach(p=>{$("#"+p).hidden=p!==id});
+    $("#library-section").hidden=true;$(".stats").hidden=true;
+    document.body.classList.add("search-page-active");
+    window.scrollTo(0,0);
+  }
+  function openSettingsPage(){fillSettings();updateBackupStatus();showPage("settings-page")}
+
+  // ===== Mensagens de compartilhamento =====
+  const SHARE_TAGS=[["{titulo}","nome do título"],["{nota}","sua nota, ex.: 8,5"],["{ano}","ano de lançamento"],["{acao}","Assisti / Li / Joguei"],["{tipo}","filme / série / livro / jogo"],["{icone}","🎬 / 📚 / 🎮"],["{icone2}","🍿 / 📖 / 🕹️"],["{link}","link do IMDb (só filmes e séries; vazio nos demais)"]];
+  const DEFAULT_SHARE=()=>({
+    items:[
+      {min:1,max:4.5,text:"{icone} {acao} {titulo} e dou nota {nota} de 10. Não foi dessa vez. {icone2}\n\n{link}"},
+      {min:5,max:7.5,text:"{icone} {acao} {titulo} e dou nota {nota} de 10. {icone2}\n\n{link}"},
+      {min:8,max:10,text:"{icone} {acao} {titulo} e dou nota {nota} de 10. Recomendo muito! {icone2}\n\n{link}"}
+    ],
+    noRating:"{icone} {acao} {titulo}. {icone2}\n\n{link}"
+  });
+  const getShareTemplates=()=>{const t=data.shareTemplates;return t&&Array.isArray(t.items)&&t.items.length?t:DEFAULT_SHARE()};
+  function pickShareTemplate(item){
+    const t=getShareTemplates(),r=Number(item.myRating)||0;
+    if(!r)return t.noRating||DEFAULT_SHARE().noRating;
+    let pool=t.items.filter(x=>r>=x.min&&r<=x.max);
+    if(!pool.length){
+      const dist=x=>r<x.min?x.min-r:r-x.max;
+      const best=Math.min(...t.items.map(dist));
+      pool=t.items.filter(x=>dist(x)===best);
+    }
+    return pool[Math.floor(Math.random()*pool.length)].text;
+  }
+  const SHARE_KIND={movie:["Assisti","filme","🎬","🍿"],tv:["Assisti","série","🎬","🍿"],book:["Li","livro","📚","📖"],game:["Joguei","jogo","🎮","🕹️"]};
+  function fillShareTemplate(text,item,link){
+    const k=SHARE_KIND[item.kind]||SHARE_KIND.movie;
+    const vars={titulo:item.title||"",nota:item.myRating?fmtRating(item.myRating):"",ano:item.year||"",acao:k[0],tipo:k[1],icone:k[2],icone2:k[3],link:link||""};
+    return String(text).replace(/\{(\w+)\}/g,(m,n)=>n in vars?vars[n]:m).replace(/[ \t]+\n/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
+  }
+  function msgRowHtml(r,i){
+    return `<div class="msg-card" data-msg-row>
+      <div class="msg-card-head"><strong>Mensagem ${i+1}</strong>
+        <span class="msg-range">Nota de <input type="number" class="msg-min" min="0.5" max="10" step="0.5" value="${r.min}" inputmode="decimal"> até <input type="number" class="msg-max" min="0.5" max="10" step="0.5" value="${r.max}" inputmode="decimal"></span>
+        <button type="button" class="secondary-button msg-remove" aria-label="Remover mensagem">🗑</button></div>
+      <textarea class="msg-text" rows="4">${escapeHtml(r.text)}</textarea>
+      <div class="msg-preview"></div></div>`;
+  }
+  function msgPreviewAll(){
+    const sample=(r)=>({kind:"movie",title:"Duna",year:2021,myRating:r});
+    $$("[data-msg-row]").forEach(row=>{
+      const min=Number(row.querySelector(".msg-min").value)||5,max=Number(row.querySelector(".msg-max").value)||min;
+      const r=Math.min(10,Math.max(0.5,Math.round(((min+max)/2)*2)/2));
+      row.querySelector(".msg-preview").textContent=fillShareTemplate(row.querySelector(".msg-text").value,sample(r),"https://www.imdb.com/title/tt1160419/");
+    });
+    $("#msg-norating-preview").textContent=fillShareTemplate($("#msg-norating").value,{kind:"movie",title:"Duna",year:2021,myRating:0},"https://www.imdb.com/title/tt1160419/");
+    $$(".msg-remove").forEach(b=>b.disabled=$$("[data-msg-row]").length<=1);
+  }
+  function renderMessagesPage(t){
+    $("#msg-tags").innerHTML=SHARE_TAGS.map(([tag,desc])=>`<li><code>${tag}</code> ${escapeHtml(desc)}</li>`).join("");
+    $("#msg-list").innerHTML=t.items.map(msgRowHtml).join("");
+    $("#msg-norating").value=t.noRating||"";
+    $("#msg-error").textContent="";
+    msgPreviewAll();
+  }
+  function renumberMsgRows(){$$("[data-msg-row] .msg-card-head strong").forEach((el,i)=>el.textContent=`Mensagem ${i+1}`)}
+  function saveMessages(){
+    const known=new Set(SHARE_TAGS.map(([t])=>t.slice(1,-1)));
+    const items=[];
+    for(const [i,row] of $$("[data-msg-row]").entries()){
+      const min=Number(row.querySelector(".msg-min").value),max=Number(row.querySelector(".msg-max").value);
+      const text=row.querySelector(".msg-text").value.trim();
+      if(!(min>=0.5&&max<=10&&min<=max)){$("#msg-error").textContent=`Mensagem ${i+1}: a faixa de nota deve ficar entre 0,5 e 10, com "de" menor ou igual a "até".`;return}
+      if(!text){$("#msg-error").textContent=`Mensagem ${i+1}: escreva o texto.`;return}
+      const bad=[...text.matchAll(/\{(\w*)\}/g)].map(m=>m[1]).find(n=>!known.has(n));
+      if(bad!==undefined){$("#msg-error").textContent=`Mensagem ${i+1}: a tag {${bad}} não existe. Use somente as tags fixas listadas acima.`;return}
+      items.push({min,max,text});
+    }
+    const noRating=$("#msg-norating").value.trim();
+    const badN=[...noRating.matchAll(/\{(\w*)\}/g)].map(m=>m[1]).find(n=>!known.has(n));
+    if(!noRating||badN!==undefined){$("#msg-error").textContent=badN!==undefined?`A tag {${badN}} não existe (mensagem sem nota).`:"Escreva a mensagem para quando não há nota.";return}
+    data.shareTemplates={items,noRating,updatedAt:new Date().toISOString()};
+    $("#msg-error").textContent="";
+    saveLocal();
+    toast("Mensagens salvas.");
+  }
   function fillSettings(){
     const c=getConfig();
     $("#gh-owner").value=c.owner||"";
@@ -2325,6 +2410,7 @@
       ratingScale:10,
       items:(()=>{const arr=[...map.values()];freezeWatchedAt(arr);return arr})(),
       deleted:pruneDeleted([...deleted.values()]),
+      shareTemplates:(()=>{const a=local.shareTemplates,b=remote.shareTemplates;if(!a)return b;if(!b)return a;return new Date(a.updatedAt||0)>=new Date(b.updatedAt||0)?a:b})(),
       settings:{apiKeys:{tmdbKey:chosen?.apiKeys?.tmdbKey||"",omdbKey:chosen?.apiKeys?.omdbKey||"",gbooksKey:chosen?.apiKeys?.gbooksKey||"",rawgKey:chosen?.apiKeys?.rawgKey||""},updatedAt:chosen?.updatedAt||null},
       updatedAt:new Date().toISOString()
     };
@@ -2461,7 +2547,7 @@
   async function backupToGitHub(){
     if(backupBusy)return;
     const c=backupConfig();
-    if(!c){toast("Configure o repositório do GitHub em Ajustes para fazer backup.");fillSettings();$("#settings-dialog").showModal();return}
+    if(!c){toast("Configure o repositório do GitHub em Ajustes para fazer backup.");openSettingsPage();return}
     if(!data.items.length){toast("A biblioteca está vazia: backup não enviado, para não substituir uma cópia boa por uma vazia.");return}
     backupBusy=true;
     const btn=$("#backup-github"),label=btn?btn.textContent:"";
@@ -2609,7 +2695,7 @@
     $("#empty-add").onclick=openAdd;
     $("#random-pick").onclick=pickRandomTitle;
     $("#search-back").onclick=closeSearchPage;
-    $("#settings-open").onclick=()=>{fillSettings();$("#settings-dialog").showModal();updateBackupStatus()};
+    $("#settings-open").onclick=()=>{if(!$("#settings-page").hidden){closeSearchPage();return}openSettingsPage()};
     $$(".close-dialog").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
 
     $$("dialog").forEach(dlg=>{
@@ -2628,7 +2714,7 @@
       if(im)im.removeAttribute("src");
     });
 
-    $$(".tab").forEach(b=>b.onclick=()=>{activeView=b.dataset.kind;activeQuickFilter=null;if(!$("#search-page").hidden){closeSearchPage();return}render()});
+    $$(".tab").forEach(b=>b.onclick=()=>{activeView=b.dataset.kind;activeQuickFilter=null;if(anyPageOpen()){closeSearchPage();return}render()});
     $$(".stat-action").forEach(b=>{b.onclick=()=>applyStatFilter(b.dataset.statFilter)});
     $("#search-input").oninput=render;
     $("#sort-select").onchange=()=>{
@@ -2927,11 +3013,9 @@
       return id?`https://www.imdb.com/title/${id}/`:`https://www.imdb.com/find/?q=${encodeURIComponent(`${it.title}${it.year?" "+it.year:""}`)}&s=tt`;
     }
     async function shareText(it){
-      const r=Number(it.myRating)||0;
-      const nota=r?` e dou nota ${fmtRating(r)} de 10`:"";
-      const head=it.kind==="book"?`📚 Li ${it.title}${nota}. 📖`:it.kind==="game"?`🎮 Joguei ${it.title}${nota}. 🕹️`:`🎬 Assisti ${it.title}${nota}. 🍿`;
-      const link=await imdbLinkFor(it);
-      return link?`${head}\n\n${link}`:head;
+      const tpl=pickShareTemplate(it);
+      const link=/\{link\}/.test(tpl)?await imdbLinkFor(it):"";
+      return fillShareTemplate(tpl,it,link);
     }
     async function shareCoverBlob(it){
       const p=it.poster;if(!p)return null;
@@ -2996,6 +3080,22 @@
       seq.forEach((i,n)=>{const k=data.items.findIndex(x=>x.id===i);if(k>=0&&data.items[k].order!==n)data.items[k]={...data.items[k],order:n,updatedAt:now}});
       saveLocal();
     }
+    $("#settings-close").onclick=closeSearchPage;
+    $("#messages-open").onclick=()=>{renderMessagesPage(getShareTemplates());showPage("messages-page")};
+    $("#messages-back").onclick=()=>{fillSettings();updateBackupStatus();showPage("settings-page")};
+    $("#msg-save").onclick=saveMessages;
+    $("#msg-add").onclick=()=>{
+      const n=$$("[data-msg-row]").length;
+      $("#msg-list").insertAdjacentHTML("beforeend",msgRowHtml({min:1,max:10,text:"{icone} {acao} {titulo} e dou nota {nota} de 10. {icone2}\n\n{link}"},n));
+      msgPreviewAll();
+      $$("[data-msg-row]").at(-1).querySelector(".msg-text").focus();
+    };
+    $("#msg-reset").onclick=()=>{if(confirm("Restaurar as mensagens padrão? (só vale depois de tocar em Salvar mensagens)"))renderMessagesPage(DEFAULT_SHARE())};
+    $("#messages-page").addEventListener("input",msgPreviewAll);
+    $("#messages-page").addEventListener("click",e=>{
+      const rm=e.target.closest(".msg-remove");
+      if(rm&&$$("[data-msg-row]").length>1){rm.closest("[data-msg-row]").remove();renumberMsgRows();msgPreviewAll()}
+    });
     $("#reorder-toggle").onclick=()=>{
       reorderMode=!reorderMode;
       if(reorderMode)$("#sort-select").value="manual";

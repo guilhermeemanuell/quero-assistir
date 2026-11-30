@@ -94,6 +94,68 @@
         </div>
       </section>
 
+      <section id="settings-page" class="search-page settings-page" hidden>
+        <div class="search-page-heading">
+          <div><p class="eyebrow">PREFERÊNCIAS E SINCRONIZAÇÃO</p><h1>Configurações</h1></div>
+          <button type="button" class="secondary-button" id="settings-close">✕ Fechar</button>
+        </div>
+        <form id="settings-form" class="settings-form">
+      <div class="settings-section">
+        <h3>Sincronização privada pelo GitHub</h3>
+        <p>Use um repositório <strong>privado</strong> separado para guardar sua biblioteca. O token fica salvo somente neste dispositivo.</p>
+        <label class="field-label">Usuário ou organização<input id="gh-owner" placeholder="seu-usuario"></label>
+        <label class="field-label">Nome do repositório privado<input id="gh-repo" placeholder="minha-colecao-dados"></label>
+        <label class="field-label">Branch<input id="gh-branch" value="main"></label>
+        <label class="field-label">Caminho do arquivo<input id="gh-path" value="data.json"></label>
+        <label class="field-label">Token de acesso pessoal<input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_..." spellcheck="false"></label>
+        <p class="field-hint">Crie um Fine-grained personal access token limitado ao repositório privado, com permissão Contents: Read and write. Não coloque o token nos arquivos do site.</p>
+        <div class="settings-actions"><button type="button" class="secondary-button" id="test-sync">Testar conexão</button><button type="button" class="primary-button" id="save-settings">Salvar configurações</button></div>
+        <div class="sync-actions"><button type="button" class="secondary-button" id="sync-now">↻ Sincronizar agora</button><span id="sync-message" class="field-hint"></span></div>
+      </div>
+      <div class="settings-section">
+        <h3>Busca automática de títulos</h3>
+        <p>TMDB localiza filmes e séries. Google Books localiza livros automaticamente. OMDb consulta a nota IMDb.</p>
+        <label class="field-label">Chave API do TMDB<input id="tmdb-key" type="password" autocomplete="off" placeholder="Chave de API do TMDB"></label>
+        <label class="field-label">Chave API do OMDb (opcional)<input id="omdb-key" type="password" autocomplete="off" placeholder="Chave de API do OMDb"></label>
+        <label class="field-label">Chave API do Google Books (opcional)<input id="gbooks-key" type="password" autocomplete="off" placeholder="Chave opcional do Google Cloud Books API"></label>
+        <label class="field-label">Chave API do RAWG (jogos)<input id="rawg-key" type="password" autocomplete="off" placeholder="Chave gratuita em rawg.io/apidocs"></label>
+        <p class="field-hint">As chaves ficam salvas neste dispositivo e são copiadas para o repositório privado quando você sincroniza. O token do GitHub continua exclusivo de cada dispositivo.</p>
+        <button type="button" class="primary-button" id="save-api-keys">Salvar chaves</button>
+      </div>
+      <div class="settings-section">
+        <h3>Dados locais</h3>
+        <p>Envie uma cópia da biblioteca ao seu repositório privado (pasta <code>backups/</code>, com as 4 cópias mais recentes) ou baixe/importe um arquivo JSON.</p>
+        <div class="settings-actions"><button type="button" class="primary-button" id="backup-github">☁ Backup no GitHub</button><button type="button" class="secondary-button" id="export-data">Baixar backup (JSON)</button><label class="secondary-button file-button">Importar backup<input id="import-data" type="file" accept="application/json,.json" hidden></label></div>
+        <p id="backup-status" class="field-hint"></p>
+      </div>
+      <div class="settings-section">
+        <h3>Mensagens de compartilhamento</h3>
+        <p>Edite os textos usados ao compartilhar um filme, série, livro ou jogo, de acordo com a sua nota. Salvo neste dispositivo e sincronizado pelo GitHub.</p>
+        <div class="settings-actions"><button type="button" class="primary-button" id="messages-open">✏️ Editar mensagens</button></div>
+      </div>
+        </form>
+      </section>
+
+      <section id="messages-page" class="search-page settings-page" hidden>
+        <div class="search-page-heading">
+          <div><p class="eyebrow">COMPARTILHAR</p><h1>Mensagens</h1></div>
+          <button type="button" class="secondary-button" id="messages-back">← Configurações</button>
+        </div>
+        <div class="msg-help">
+          <p>Cada mensagem vale para uma faixa de nota (de 0,5 a 10). Ao compartilhar, o app escolhe a mensagem da faixa da sua nota; se houver mais de uma na mesma faixa, sorteia uma. Se a nota não cair em nenhuma faixa, usa a mais próxima.</p>
+          <p><strong>Tags fixas</strong> — escreva exatamente assim, com as chaves. O app troca cada uma pelo valor real; não renomeie nem apague as chaves, senão a mensagem sai com o texto da tag:</p>
+          <ul class="msg-tags" id="msg-tags"></ul>
+        </div>
+        <div id="msg-list" class="msg-list"></div>
+        <div class="msg-card">
+          <div class="msg-card-head"><strong>Quando a nota não foi registrada</strong></div>
+          <textarea id="msg-norating" rows="4"></textarea>
+          <div class="msg-preview" id="msg-norating-preview"></div>
+        </div>
+        <p id="msg-error" class="error-message" role="alert"></p>
+        <div class="settings-actions msg-actions"><button type="button" class="secondary-button" id="msg-add">＋ Adicionar mensagem</button><button type="button" class="secondary-button" id="msg-reset">Restaurar padrão</button><button type="button" class="primary-button" id="msg-save">Salvar mensagens</button></div>
+      </section>
+
       <section id="search-page" class="search-page" hidden>
         <div class="search-page-heading">
           <div>
@@ -140,39 +202,6 @@
     <footer><span>MINHAS LISTAS</span><span>Feito para organizar suas próximas histórias.</span></footer>
   </div>
 
-  <dialog id="settings-dialog" class="dialog">
-    <form method="dialog" class="dialog-card settings-card" id="settings-form">
-      <div class="dialog-heading"><div><p class="eyebrow">PREFERÊNCIAS E SINCRONIZAÇÃO</p><h2>Configurações</h2></div><button class="icon-button close-dialog" aria-label="Fechar">×</button></div>
-      <div class="settings-section">
-        <h3>Sincronização privada pelo GitHub</h3>
-        <p>Use um repositório <strong>privado</strong> separado para guardar sua biblioteca. O token fica salvo somente neste dispositivo.</p>
-        <label class="field-label">Usuário ou organização<input id="gh-owner" placeholder="seu-usuario"></label>
-        <label class="field-label">Nome do repositório privado<input id="gh-repo" placeholder="minha-colecao-dados"></label>
-        <label class="field-label">Branch<input id="gh-branch" value="main"></label>
-        <label class="field-label">Caminho do arquivo<input id="gh-path" value="data.json"></label>
-        <label class="field-label">Token de acesso pessoal<input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_..." spellcheck="false"></label>
-        <p class="field-hint">Crie um Fine-grained personal access token limitado ao repositório privado, com permissão Contents: Read and write. Não coloque o token nos arquivos do site.</p>
-        <div class="settings-actions"><button type="button" class="secondary-button" id="test-sync">Testar conexão</button><button type="button" class="primary-button" id="save-settings">Salvar configurações</button></div>
-        <div class="sync-actions"><button type="button" class="secondary-button" id="sync-now">↻ Sincronizar agora</button><span id="sync-message" class="field-hint"></span></div>
-      </div>
-      <div class="settings-section">
-        <h3>Busca automática de títulos</h3>
-        <p>TMDB localiza filmes e séries. Google Books localiza livros automaticamente. OMDb consulta a nota IMDb.</p>
-        <label class="field-label">Chave API do TMDB<input id="tmdb-key" type="password" autocomplete="off" placeholder="Chave de API do TMDB"></label>
-        <label class="field-label">Chave API do OMDb (opcional)<input id="omdb-key" type="password" autocomplete="off" placeholder="Chave de API do OMDb"></label>
-        <label class="field-label">Chave API do Google Books (opcional)<input id="gbooks-key" type="password" autocomplete="off" placeholder="Chave opcional do Google Cloud Books API"></label>
-        <label class="field-label">Chave API do RAWG (jogos)<input id="rawg-key" type="password" autocomplete="off" placeholder="Chave gratuita em rawg.io/apidocs"></label>
-        <p class="field-hint">As chaves ficam salvas neste dispositivo e são copiadas para o repositório privado quando você sincroniza. O token do GitHub continua exclusivo de cada dispositivo.</p>
-        <button type="button" class="primary-button" id="save-api-keys">Salvar chaves</button>
-      </div>
-      <div class="settings-section">
-        <h3>Dados locais</h3>
-        <p>Envie uma cópia da biblioteca ao seu repositório privado (pasta <code>backups/</code>, com as 4 cópias mais recentes) ou baixe/importe um arquivo JSON.</p>
-        <div class="settings-actions"><button type="button" class="primary-button" id="backup-github">☁ Backup no GitHub</button><button type="button" class="secondary-button" id="export-data">Baixar backup (JSON)</button><label class="secondary-button file-button">Importar backup<input id="import-data" type="file" accept="application/json,.json" hidden></label></div>
-        <p id="backup-status" class="field-hint"></p>
-      </div>
-    </form>
-  </dialog>
 
   <dialog id="detail-dialog" class="dialog">
     <div class="dialog-card detail-card" id="detail-form">
