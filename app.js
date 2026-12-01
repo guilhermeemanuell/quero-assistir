@@ -336,12 +336,14 @@
   }
 
   // ===== Jogos: plataformas, ícones e dados =====
-  const PLATFORM_ORDER=["nintendo","playstation","xbox","pc","emulador","mesa"];
+  const PLATFORM_ORDER=["nintendo","playstation","xbox","pc","mastersystem","arcade","emulador","mesa"];
   const PLATFORMS={
     nintendo:{label:"Nintendo",svg:'<rect x="3" y="4" width="7" height="16" rx="3.5" fill="#fff"/><rect x="14" y="4" width="7" height="16" rx="3.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="6.5" cy="9" r="1.4" fill="#e60012"/><circle cx="17.5" cy="15" r="1.4" fill="#fff"/>'},
     playstation:{label:"PlayStation",svg:'<path d="M12 3.2l2.5 4.1H9.5z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><circle cx="19.6" cy="12" r="2.2" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M9.9 17.4l4.2 4.2M14.1 17.4l-4.2 4.2" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><rect x="2.3" y="9.8" width="4.4" height="4.4" rx=".6" fill="none" stroke="#fff" stroke-width="1.6"/>'},
     xbox:{label:"Xbox",svg:'<circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" stroke-width="2"/><path d="M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'},
     pc:{label:"PC",svg:'<rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="#fff" stroke-width="2"/><path d="M8.5 20h7M12 16v4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'},
+    mastersystem:{label:"Master System",svg:'<rect x="2.5" y="8" width="19" height="9" rx="2" fill="none" stroke="#fff" stroke-width="2"/><path d="M6 11.5h5M6 14h3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><rect x="14" y="11" width="4.5" height="3.4" rx=".8" fill="#fff"/>'},
+    arcade:{label:"Arcade",svg:'<circle cx="12" cy="6.2" r="2.8" fill="#fff"/><path d="M12 9v5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M4 20v-3.2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V20z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="8" cy="17.6" r="1" fill="#fff"/><circle cx="16" cy="17.6" r="1" fill="#fff"/>'},
     emulador:{label:"Emulador",svg:'<rect x="2.5" y="7" width="19" height="10" rx="3" fill="none" stroke="#fff" stroke-width="2"/><path d="M7 9.6v4.8M4.6 12h4.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="15.6" cy="11" r="1.1" fill="#fff"/><circle cx="18.2" cy="13.4" r="1.1" fill="#fff"/>'},
     mesa:{label:"Mesa",svg:'<rect x="4" y="4" width="16" height="16" rx="3.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="8.6" cy="8.6" r="1.3" fill="#fff"/><circle cx="15.4" cy="8.6" r="1.3" fill="#fff"/><circle cx="12" cy="12" r="1.3" fill="#fff"/><circle cx="8.6" cy="15.4" r="1.3" fill="#fff"/><circle cx="15.4" cy="15.4" r="1.3" fill="#fff"/>'}
   };

@@ -393,3 +393,5 @@ body.reorder-on .card-reorder{display:flex}
   dialog.dialog:not(.poster-lightbox) .dialog-card{max-height:100dvh;height:100dvh;border-radius:0;border:0;padding:20px 16px calc(24px + env(safe-area-inset-bottom));display:block}
   dialog.dialog:not(.poster-lightbox) .crop-card{display:flex;flex-direction:column;justify-content:center}
 }
+
+.plat-mastersystem{background:#b8860b}.plat-arcade{background:#d6336c}
